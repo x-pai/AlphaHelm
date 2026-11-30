@@ -1,0 +1,23 @@
+# 本地开发：PostgreSQL。可选：apprise-api（通知投递），用 `docker compose --profile notify up -d` 启动。
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: alphahelm
+      POSTGRES_PASSWORD: alphahelm
+      POSTGRES_DB: alphahelm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alphahelm"]
+      interval: 2s
+      retries: 30
+  apprise:
+    image: caronc/apprise:1.1
+    profiles: ["notify"]
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  pgdata:

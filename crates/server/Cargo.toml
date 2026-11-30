@@ -1,0 +1,39 @@
+[package]
+name = "alphahelm-server"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "alphahelm-server"
+path = "src/main.rs"
+
+[dependencies]
+alphahelm-core = { path = "../core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rust_decimal.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+hex.workspace = true
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.6", features = ["fs"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "chrono", "rust_decimal", "json"] }
+argon2 = "0.5"
+rand = "0.8"
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"
+hmac = "0.12"
+base64 = "0.22"
+pinyin = "0.11"
+calamine = "0.30"
+encoding_rs = "0.8"
+
+[dev-dependencies]
+rust_decimal_macros.workspace = true

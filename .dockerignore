@@ -1,0 +1,10 @@
+.git
+.dev
+target
+**/node_modules
+web/dist
+exports
+prototype
+*.html
+.env
+*.local.toml

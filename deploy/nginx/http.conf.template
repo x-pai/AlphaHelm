@@ -1,0 +1,7 @@
+# 还没有证书（或没有配置域名）时：只开 80；同时响应 Let's Encrypt 的域名验证
+server {
+    listen 80 default_server;
+    server_name ${DOMAIN};
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    include /etc/nginx/alphahelm/common.inc;
+}

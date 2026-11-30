@@ -1,0 +1,7 @@
+# 开发用 C 端配置（示例数据）。令牌通过环境变量 ALPHAHELM_AGENT_TOKEN 传入，不写在这里。
+agent = "TRD-03"
+server = "ws://127.0.0.1:8080/agent/ws"
+bridge = "http://127.0.0.1:17713/"
+accounts = ["880030000104", "880030000107"]
+report_ms = 3000
+heartbeat_ms = 5000

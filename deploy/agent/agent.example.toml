@@ -1,0 +1,7 @@
+# C 端配置（含真实资金账号，只放在交易机上，不要提交到仓库）
+agent = "TRD-01"                                  # 在服务端「设置 → C 端」新建时的编号
+server = "wss://helm.example.com/agent/ws"        # 服务端地址（nginx 的 HTTPS 域名）
+bridge = "http://127.0.0.1:17710/"                # 本机通达信接口桥
+accounts = ["资金账号1", "资金账号2"]               # 这台通达信登录的资金账号
+report_ms = 3000
+heartbeat_ms = 5000

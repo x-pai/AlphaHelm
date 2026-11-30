@@ -1,0 +1,11 @@
+/target
+node_modules/
+web/dist/
+.env
+*.local.toml
+.dev/
+*.tsbuildinfo
+/exports/
+/dist/
+/agent.toml
+/backups/

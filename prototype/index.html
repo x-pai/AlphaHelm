@@ -1,0 +1,1126 @@
+<title>AlphaHelm</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* 布局：顶栏（输入框 + 助理）→ 运行状态条 → 待办流 + 全部委托；右侧分栏对象页；预览确认浮层；右下助理面板（可关闭，不在关键路径上） */
+:root{
+  --bg:#f3f5f8; --panel:#ffffff; --ink:#18212f; --ink2:#4d5869; --ink3:#848fa0; --line:#dfe3ea; --line2:#eceff4;
+  --accent:#2453a6; --accent-soft:#e6edf9;
+  --ai:#6b4fc8; --ai-soft:#f0ecfb;
+  --up:#d1302f; --down:#11865a;
+  --urgent:#b4232d; --urgent-soft:#fbe9ea; --warn:#a86300; --warn-soft:#fdf2df; --ok:#2f7a55; --ok-soft:#e5f3eb; --info:#56637a; --info-soft:#eef1f5;
+  --shadow:0 10px 30px rgba(20,32,52,.16);
+  --sans:"IBM Plex Sans","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"IBM Plex Mono","SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f141c; --panel:#161d28; --ink:#e6eaf1; --ink2:#a9b3c2; --ink3:#77839a; --line:#273142; --line2:#1e2734;
+  --accent:#7ea6ec; --accent-soft:#1d2a40; --ai:#a990f0; --ai-soft:#251f3c;
+  --up:#f0605c; --down:#3cc48b;
+  --urgent:#f07178; --urgent-soft:#3a1d22; --warn:#e8a64a; --warn-soft:#352813; --ok:#6cc596; --ok-soft:#16301f; --info:#a3b0c4; --info-soft:#1e2633;
+  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141c; --panel:#161d28; --ink:#e6eaf1; --ink2:#a9b3c2; --ink3:#77839a; --line:#273142; --line2:#1e2734;
+  --accent:#7ea6ec; --accent-soft:#1d2a40; --ai:#a990f0; --ai-soft:#251f3c;
+  --up:#f0605c; --down:#3cc48b;
+  --urgent:#f07178; --urgent-soft:#3a1d22; --warn:#e8a64a; --warn-soft:#352813; --ok:#6cc596; --ok-soft:#16301f; --info:#a3b0c4; --info-soft:#1e2633;
+  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)} .muted{color:var(--ink3)} .ink2{color:var(--ink2)} .nw{white-space:nowrap} .small{font-size:12px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--panel)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--panel);border-bottom:1px solid var(--line);
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-grid;place-items:center;color:var(--panel);font-style:normal;font-size:12px;font-family:var(--mono)}
+.ask{flex:1 1 420px;min-width:0;position:relative}
+.ask input{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 64px 0 36px;font-size:15px}
+.ask input:focus{outline:none;border-color:var(--accent);background:var(--panel)}
+.ask .glyph{position:absolute;left:12px;top:10px;color:var(--ink3)}
+.ask kbd.k{position:absolute;right:10px;top:10px}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--ink2);background:var(--panel)}
+.suggest{position:absolute;left:0;right:0;top:46px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px;display:none;max-height:70vh;overflow:auto}
+.ask.open .suggest{display:block}
+.suggest .h{font-size:12px;color:var(--ink3);padding:6px 8px 2px}
+.suggest button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer;align-items:baseline}
+.suggest button:hover,.suggest button.sel{background:var(--accent-soft)}
+.suggest button .kind{color:var(--ink3);margin-left:auto;font-size:12px;white-space:nowrap}
+.tpl{padding:8px;border-bottom:1px solid var(--line2);font-family:var(--mono);font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tpl .slot{border:1px dashed var(--line);border-radius:4px;padding:0 6px;color:var(--ink3)}
+.tpl .slot.on{border-style:solid;border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+.tpl .slot.next{border-color:var(--accent);color:var(--accent)}
+.hdr-r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink3)}
+.hdr-r select{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 6px;font-size:13px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 11px;cursor:pointer;white-space:nowrap;font-size:13px}
+.btn:hover{border-color:var(--ink3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.btn.danger{background:var(--urgent);border-color:var(--urgent);color:var(--panel)}
+.btn.ghost{border-color:transparent;background:none;color:var(--accent);padding-inline:6px}
+.btn.ai{color:var(--ai);border-color:var(--ai-soft);background:var(--ai-soft)}
+.btn.sm{padding:2px 8px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* 运行状态条 */
+.statusbar{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-size:13px}
+.statusbar .lab{color:var(--ink3);font-size:12px}
+.sb-item{display:inline-flex;gap:6px;align-items:center;border:0;background:none;padding:2px 6px;border-radius:6px;cursor:pointer}
+.sb-item:hover{background:var(--accent-soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
+.dot.bad{background:var(--urgent);box-shadow:0 0 0 3px var(--urgent-soft)}
+.dot.warn{background:var(--warn)}
+.sb-item.bad{color:var(--urgent);font-weight:500}
+
+.shell{display:grid;grid-template-columns:minmax(0,1fr);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 40px;max-width:1560px;margin:0 auto}
+.shell.with-drawer{grid-template-columns:minmax(0,1fr) minmax(0,580px);gap:16px}
+main{min-width:0;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.sec-h{display:flex;align-items:baseline;gap:10px;padding:12px 16px 8px;flex-wrap:wrap}
+.sec-h h2{font-size:15px;margin:0;font-weight:600}
+.sec-h .sub{color:var(--ink3);font-size:12px}
+.sec-h .right{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.digest{padding:10px 14px;color:var(--ink2);font-size:13px;border-left:3px solid var(--accent);background:var(--panel);border-radius:0 8px 8px 0}
+.digest b{color:var(--ink)}
+
+/* 待办 */
+.feed{list-style:none;margin:0;padding:0 8px 8px}
+.item{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:12px;padding:10px 8px;border-radius:8px;align-items:start}
+.item+.item{border-top:1px solid var(--line2)}
+.item.kb{background:var(--accent-soft)}
+.item .stripe{align-self:stretch;border-radius:2px;background:var(--line)}
+.item[data-l="紧急"] .stripe{background:var(--urgent)} .item[data-l="需处理"] .stripe{background:var(--warn)} .item[data-l="关注"] .stripe{background:var(--info)} .item[data-l="待审批"] .stripe{background:var(--accent)}
+.item .t{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.item .why{color:var(--ink2);margin-top:2px}
+.item .meta{display:flex;gap:4px 12px;flex-wrap:wrap;margin-top:4px;font-size:12px;color:var(--ink3)}
+.item .meta .esc{color:var(--urgent)}
+.item .meta .fast{color:var(--ok)}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:320px}
+.diag{margin-top:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line2);display:grid;gap:4px}
+.diag .row{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px}
+.diag .row b{color:var(--ink3);font-weight:500;font-size:12px;padding-top:1px}
+.diag ol{margin:0;padding-left:18px}
+.diag .src{font-size:12px;color:var(--ink3)}
+.empty{padding:24px 16px;text-align:center;color:var(--ink3)}
+.cat{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-weight:400}
+
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:18px;padding:0 7px;border-radius:9px;white-space:nowrap;font-weight:500}
+.pill.紧急{background:var(--urgent-soft);color:var(--urgent)} .pill.需处理{background:var(--warn-soft);color:var(--warn)}
+.pill.关注{background:var(--info-soft);color:var(--info)} .pill.正常,.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.待审批{background:var(--accent-soft);color:var(--accent)} .pill.知会{background:var(--info-soft);color:var(--ink3)}
+.pill.ai{background:var(--ai-soft);color:var(--ai)} .pill.est{background:var(--info-soft);color:var(--ink3)}
+.pill.stale{background:var(--warn-soft);color:var(--warn)}
+
+/* 表格 */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:500;color:var(--ink3);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12px}
+td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+td.r,th.r{text-align:right}
+tbody tr.click{cursor:pointer} tbody tr.click:hover{background:var(--accent-soft)}
+tbody tr.sel{background:var(--accent-soft)}
+.bar{display:inline-block;width:60px;height:6px;border-radius:3px;background:var(--line2);position:relative;vertical-align:middle;margin-right:6px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ok)}
+.bar.near i{background:var(--warn)} .bar.breach i{background:var(--urgent)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px}
+.chip{border:1px solid var(--line);border-radius:14px;padding:2px 10px;font-size:12px;background:none;cursor:pointer;color:var(--ink2)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+
+/* 抽屉：对象页 */
+.drawer{min-width:0;position:sticky;top:calc(env(safe-area-inset-top,0px) + 74px);align-self:start;max-height:calc(100vh - 92px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.drawer[hidden]{display:none}
+.dh{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:flex-start;z-index:2}
+.dh .k{font-size:12px;color:var(--ink3)}
+.dh h3{margin:0;font-size:17px;font-weight:600;text-wrap:balance}
+.dh .x{margin-left:auto}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.verdict>div{background:var(--panel);padding:10px 16px}
+.verdict .lab{font-size:12px;color:var(--ink3);letter-spacing:.04em}
+.verdict .val{font-weight:600;margin-top:2px}
+.verdict .val small{font-weight:400;color:var(--ink2)}
+.dsec{padding:12px 16px;border-bottom:1px solid var(--line2)}
+.dsec h4{margin:0 0 8px;font-size:12px;color:var(--ink3);font-weight:500;letter-spacing:.08em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dsec h4 .right{margin-left:auto;letter-spacing:0;font-weight:400}
+.kv{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px;margin:0}
+.kv dt{color:var(--ink3)} .kv dd{margin:0}
+.acts-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tl li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;font-size:13px}
+.tl li .when{color:var(--ink3)}
+.tl li.new .what{color:var(--accent)}
+.wf{display:grid;gap:4px}
+.wf .r{display:grid;grid-template-columns:6.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:13px}
+.wf .track{height:12px;position:relative;background:var(--line2);border-radius:3px}
+.wf .seg{position:absolute;top:0;bottom:0;border-radius:3px}
+.wf .seg.pos{background:var(--accent)} .wf .seg.neg{background:var(--warn)} .wf .seg.tot{background:var(--ink2)}
+.plan{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--bg)}
+
+/* 预览浮层 */
+.scrim{position:fixed;inset:0;background:rgba(15,20,28,.42);z-index:40;display:grid;place-items:start center;overflow:auto;
+  padding-block:calc(env(safe-area-inset-top,0px) + 36px) 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.scrim[hidden]{display:none}
+.sheet{width:min(900px,100%);background:var(--panel);border-radius:12px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.sheet .sh{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.sheet .sh h3{margin:0;font-size:17px}
+.sheet .sb{padding:12px 18px;display:grid;gap:12px}
+.sheet .sf{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.route{font-size:13px;color:var(--ink2)} .route b{color:var(--ink)}
+.cmdline{font-family:var(--mono);font-size:13px;background:var(--bg);border:1px solid var(--line2);border-radius:6px;padding:3px 8px;display:inline-block}
+.accrow{border:1px solid var(--line);border-radius:8px}
+.accrow.flag{border-color:var(--warn)}
+.accrow.off{opacity:.55}
+.accrow .ah{display:flex;gap:10px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+.accrow .ah label{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+.accrow .note{padding:0 12px 8px;color:var(--warn);font-size:13px}
+.accrow table td,.accrow table th{padding:5px 12px}
+.qty{width:7.5em;text-align:right;border:1px solid var(--line);border-radius:5px;padding:2px 6px;background:var(--bg)}
+.checks{display:flex;gap:4px 12px;flex-wrap:wrap;padding:6px 12px 10px;font-size:12px}
+.checks .ok{color:var(--ok)} .checks .bad{color:var(--warn)}
+.reason{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:var(--bg);resize:vertical;min-height:54px}
+.code{width:9em;border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-family:var(--mono);letter-spacing:.2em;background:var(--bg)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.steps li .sd{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);display:inline-grid;place-items:center;font-size:11px;flex:none}
+.steps li.done .sd{background:var(--ok);border-color:var(--ok);color:var(--panel)}
+.steps li.hold .sd{background:var(--warn);border-color:var(--warn);color:var(--panel)}
+.steps li.doing .sd{border-color:var(--accent);border-top-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.steps li.doing .sd{animation:none}}
+.group-h{font-size:12px;color:var(--ink3);margin-top:2px}
+
+/* 助理 */
+.asst{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:min(420px,calc(100vw - 32px));height:min(640px,calc(100vh - 110px));
+  background:var(--panel);border:1px solid var(--ai);border-radius:12px;box-shadow:var(--shadow);z-index:45;display:flex;flex-direction:column}
+.asst[hidden]{display:none}
+.ah2{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ah2 b{color:var(--ai)}
+.ctxchip{font-size:12px;border:1px solid var(--line);border-radius:12px;padding:1px 8px;display:inline-flex;gap:6px;align-items:center}
+.ctxchip button{border:0;background:none;cursor:pointer;color:var(--ink3);padding:0}
+.abody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;padding:8px 10px;border-radius:10px;font-size:13px}
+.msg.me{align-self:flex-end;background:var(--accent-soft)}
+.msg.ai{align-self:flex-start;background:var(--ai-soft)}
+.msg.sys{align-self:center;background:none;color:var(--ink3);font-size:12px;text-align:center}
+.msg .run{font-size:11px;color:var(--ink3);margin-top:6px}
+.msg p{margin:0 0 6px}
+.srcnum{border-bottom:1px dotted var(--ai);cursor:help;font-family:var(--mono)}
+.nosrc{background:var(--urgent-soft);color:var(--urgent);border-radius:3px;padding:0 3px}
+.afoot{border-top:1px solid var(--line);padding:8px;display:grid;gap:6px}
+.afoot .sugs{display:flex;gap:6px;flex-wrap:wrap}
+.afoot form{display:flex;gap:6px}
+.afoot input{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--bg)}
+.down-note{padding:10px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+
+.menu{position:fixed;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px;min-width:190px}
+.menu[hidden]{display:none}
+.menu button{display:flex;width:100%;border:0;background:none;text-align:left;padding:7px 10px;border-radius:5px;cursor:pointer}
+.menu button:hover{background:var(--accent-soft)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:8px;z-index:60;font-size:13px;max-width:calc(100% - 32px)}
+.toast[hidden]{display:none}
+.foot{color:var(--ink3);font-size:12px;display:flex;gap:16px;flex-wrap:wrap;padding:0 4px}
+.back{border:0;background:none;color:var(--accent);cursor:pointer;padding:0}
+.report{white-space:pre-wrap;line-height:1.75;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.opinion{width:100%;min-height:90px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel);resize:vertical;line-height:1.7}
+mark.lint{background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 2px}
+
+@media (max-width:1150px){
+  .shell.with-drawer{grid-template-columns:minmax(0,1fr)}
+  .drawer{position:fixed;inset:0;max-height:none;border-radius:0;z-index:35;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+}
+@media (max-width:640px){
+  .hdr-r .lbl{display:none}
+  .item{grid-template-columns:4px minmax(0,1fr)}
+  .item .acts{grid-column:2;justify-content:flex-start;max-width:none}
+  .ask{flex-basis:100%;order:3}
+  .asst{inset:0;width:auto;height:auto;border-radius:0;right:0;bottom:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+}
+</style>
+
+<header>
+  <div class="brand"><i>α</i>AlphaHelm</div>
+  <div class="ask" id="ask">
+    <span class="glyph">⌕</span>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="找委托、客户、证券、C 端（支持拼音首字母），或输入指令" aria-label="找、查、做">
+    <kbd class="k">⌘K</kbd>
+    <div class="suggest" id="sug"></div>
+  </div>
+  <div class="hdr-r">
+    <button class="btn ai" id="asstBtn">✦ 助理</button>
+    <label for="role" class="lbl">演示 · 角色</label>
+    <select id="role"><option>经理</option><option>风控</option><option>交易员</option><option>运营</option></select>
+    <label for="phase" class="lbl">时段</label>
+    <select id="phase"><option>盘前</option><option selected>盘中</option><option>盘后</option><option>月末</option></select>
+  </div>
+</header>
+
+<div class="shell" id="shell">
+  <main id="main"></main>
+  <aside class="drawer" id="drawer" hidden></aside>
+</div>
+
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<section class="asst" id="asst" hidden aria-label="助理"></section>
+<div class="menu" id="menu" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ================= 示例数据（全部虚构） ================= */
+const SEC = {
+  '600101.SH':{n:'恒川水电',py:'hcsd',ind:'公用事业',p:26.40,c:0.42,adv:9.2e8,cap:72e8},
+  '601201.SH':{n:'江海银行',py:'jhyh',ind:'银行',p:7.85,c:-0.25,adv:6.1e8,cap:180e8},
+  '600301.SH':{n:'东岳高速',py:'dygs',ind:'交通运输',p:9.12,c:0.11,adv:1.8e8,cap:30e8},
+  '600801.SH':{n:'中原化工',py:'zyhg',ind:'基础化工',p:12.60,c:-1.10,adv:2.4e8,cap:12e8},
+  '000401.SZ':{n:'华盛家电',py:'hsjd',ind:'家电',p:58.30,c:-0.85,adv:12.5e8,cap:56e8},
+  '000402.SZ':{n:'美居电器',py:'mjdq',ind:'家电',p:41.20,c:-1.32,adv:7.4e8,cap:31e8},
+  '300501.SZ':{n:'康健器械',py:'kjqx',ind:'医药',sub:'器械',p:132.50,c:10.00,adv:5.6e8,cap:4.1e8,limitUp:true},
+  '300502.SZ':{n:'安诺医疗',py:'anyl',ind:'医药',sub:'医疗服务',p:88.60,c:0.74,adv:3.9e8,cap:5.2e8},
+  '600701.SH':{n:'青岭酒业',py:'qljy',ind:'食品饮料',p:168.00,c:-0.42,adv:8.8e8,cap:12.6e8},
+  '688101.SH':{n:'芯源科技',py:'xykj',ind:'电子',p:96.40,c:-3.85,adv:15.2e8,cap:9.8e8},
+  '688102.SH':{n:'云算智能',py:'yszn',ind:'计算机',p:54.70,c:-4.12,adv:11.0e8,cap:8.3e8},
+  '300601.SZ':{n:'光迅新能',py:'gxxn',ind:'电力设备',p:33.10,c:-2.66,adv:9.7e8,cap:3.6e8},
+  '300413.SZ':{n:'*ST示例传媒',py:'stslcm',ind:'传媒',p:4.38,c:-5.00,adv:0.6e8,cap:4.4e8,st:true,limitDown:true},
+};
+const STRAT = {
+  S1:{n:'红利低波',py:'hldb',ytd:6.6,w:{'600101.SH':16,'601201.SH':16,'600301.SH':14,'600801.SH':10,'000401.SZ':12,'600701.SH':12},cash:20},
+  S2:{n:'均衡成长',py:'jhcz',ytd:7.2,w:{'000401.SZ':9,'000402.SZ':7,'300501.SZ':9,'300502.SZ':8,'600701.SH':10,'688101.SH':10,'688102.SH':8,'300601.SZ':9,'600101.SH':9,'601201.SH':9},cash:12},
+  S3:{n:'进取科技',py:'jqkj',ytd:-4.8,w:{'688101.SH':20,'688102.SH':18,'300601.SZ':16,'300501.SZ':10,'300502.SZ':9,'000401.SZ':10,'600701.SH':9},cash:8},
+};
+const PEER = {S1:-6,S2:-8,S3:-8,null:-5};
+function rules(o={}){return [
+  {id:'single',t:'单票权重',max:o.single??10,lvl:'禁止',src:'合同第 12 条'},
+  {id:'sector',t:'单一行业权重',max:o.sector??30,lvl:'确认',src:'合同第 12 条'},
+  {id:'equity',t:'权益仓位',max:o.eq??95,lvl:'确认',src:'合同第 11 条'},
+  {id:'cash',t:'现金比例',min:o.cashMin??3,lvl:'提示',src:o.cashSrc||'客户要求'},
+  {id:'no_st',t:'禁投 ST',match:'ST',lvl:'禁止',src:'合同第 12 条',plan:'持有即违规：全部卖出，跌停时挂跌停价，余量次日继续'},
+  ...(o.excl?[{id:'excl',t:'禁投'+o.excl,match:o.excl,lvl:'禁止',src:'客户要求（签约）'}]:[]),
+  {id:'warn',t:'净值预警线',below:o.warn??0.90,lvl:'预警',src:'合同第 15 条',plan:o.plan||'单位净值低于预警线：权益降到 60% 以下，按流动性从高到低卖出',planEq:60},
+  {id:'stop',t:'净值止损线',below:o.stop??0.85,lvl:'止损',src:'合同第 15 条',plan:'单位净值低于止损线：全部卖出，按合同通知客户'},
+];}
+const AGENTS = {
+  'TRD-01':{host:'交易机 A',addr:'127.0.0.1:17710',on:true,lat:0.12},
+  'TRD-02':{host:'交易机 B',addr:'10.211.55.4:17710',on:true,lat:0.18},
+  'TRD-03':{host:'交易机 C',addr:'10.211.55.5:17710',on:false,lat:null,downAge:147,log:[]},
+};
+const CAPS = ['get_market_snapshot','stock_account','query_stock_asset','query_stock_positions','query_stock_orders','query_stock_trades','order_stock','cancel_order_stock','send_warn'];
+const ACC = [
+  {id:'P01',n:'示例稳健1号',py:'slwj1',cl:'王某',kind:'一对一',st:'S1',ag:'TRD-01',aum:3200e4,ytd:6.2,nav:1.0821,dd:-3.1,
+   goal:{r:6,term:'3 年（至 2028-12）',dd:10,cash:'无',div:'现金分红'},
+   h:{'600101.SH':15.8,'601201.SH':15.6,'600301.SH':13.9,'600801.SH':9.6,'000401.SZ':11.8,'600701.SH':11.5},rules:rules({single:20,sector:25,eq:85,cashMin:10}),
+   fees:'管理费 1.0%/年 · 业绩报酬 20%（高水位，年末计提）',cashplan:[],wf:[['模型收益',6.6],['约束',0],['跟踪偏离',-0.1],['现金',0],['执行',-0.1],['费用',-0.2]],
+   ex:{drift:0.6,days:0,slip:-5,orders:[{id:'O-1127-031',code:'600301.SH',side:'卖出',qty:20000,filled:0,st:'未确认',age:165,risk:'降'}]},
+   tl:[['10:39','卖出 东岳高速 20,000 股已下发 TRD-01，待通达信确认'],['11-20','月度再平衡完成，6 笔'],['2025-12-10','风险测评 C3，2026-12-10 到期']]},
+  {id:'P02',n:'示例均衡2号',py:'sljh2',cl:'陈某',kind:'一对一',st:'S2',ag:'TRD-01',aum:2800e4,ytd:3.1,nav:1.0310,dd:-6.4,
+   goal:{r:6,term:'5 年（至 2030-03）',dd:15,cash:'2027-06 用钱 200 万（10-18 新增）',div:'红利再投资'},goalChanged:'10-18 客户来电：2027-06 要用 200 万',
+   h:{'000401.SZ':9.0,'000402.SZ':7.0,'300501.SZ':9.8,'300502.SZ':7.5,'600701.SH':8.6,'688101.SH':8.6,'688102.SH':6.5,'300601.SZ':7.0,'600101.SH':9.0,'601201.SH':9.0},rules:rules(),
+   fees:'管理费 1.5%/年 · 业绩报酬 20%（高水位，分红时计提）',cashplan:[['2027-06-15','客户用钱',-200e4]],wf:[['模型收益',7.2],['约束',-0.6],['跟踪偏离',-1.4],['现金',-0.5],['执行',-0.4],['费用',-1.2]],
+   ex:{drift:4.6,days:3,slip:-9,orders:[]},
+   tl:[['11-27 09:52','月度再平衡 R-1127-01：4 笔全部成交'],['11-25','康健器械上涨，单票被动升至 9.8%'],['10-18','客户来电：2027-06 要用 200 万'],['09-30','Mandate v2 生效']]},
+  {id:'P03',n:'示例均衡3号',py:'sljh3',cl:'李某',kind:'一对一',st:'S2',ag:'TRD-01',aum:4500e4,ytd:7.9,nav:1.1250,dd:-5.2,
+   goal:{r:7,term:'5 年',dd:15,cash:'无',div:'红利再投资'},
+   h:{'000401.SZ':9.2,'000402.SZ':7.1,'300501.SZ':8.0,'300502.SZ':8.1,'600701.SH':9.4,'688101.SH':9.2,'688102.SH':7.8,'300601.SZ':8.9,'600101.SH':9.0,'601201.SH':9.1},rules:rules(),
+   fees:'管理费 1.5%/年 · 业绩报酬 20%（高水位，赎回时计提）',cashplan:[],wf:[['模型收益',7.2],['约束',0],['跟踪偏离',0.9],['现金',0.1],['执行',-0.1],['费用',-0.2]],
+   ex:{drift:1.2,days:0,slip:-6,orders:[{id:'O-1127-012',code:'300501.SZ',side:'买入',qty:5000,filled:0,st:'无法成交',reason:'涨停',reb:'R-1127-01'}]},
+   tl:[['11-27 09:50','R-1127-01：康健器械 买入 5,000 股，涨停未成交'],['11-27','托管估值表已导入；现金差 12,500.00 待查']]},
+  {id:'P04',n:'示例均衡4号',py:'sljh4',cl:'刘某',kind:'一对一',st:'S2',ag:'TRD-03',aum:2100e4,ytd:4.0,nav:1.0420,dd:-4.9,
+   goal:{r:6,term:'3 年',dd:12,cash:'无',div:'现金分红'},
+   h:{'000401.SZ':9.4,'000402.SZ':8.6,'600701.SH':9.4,'688101.SH':9.4,'688102.SH':9.0,'300601.SZ':9.3,'600101.SH':9.4,'601201.SH':9.3,'600301.SH':8.0,'600801.SH':7.0},rules:rules({excl:'医药'}),
+   fees:'管理费 1.5%/年 · 业绩报酬 20%（高水位，年末计提）',cashplan:[],wf:[['模型收益',7.2],['约束',-1.9],['跟踪偏离',-0.4],['现金',-0.3],['执行',-0.2],['费用',-0.4]],
+   ex:{drift:1.0,days:0,slip:-7,orders:[{id:'O-1127-014',code:'000402.SZ',side:'卖出',qty:3000,filled:1200,st:'状态未知',reason:'C 端断线',reb:'R-1127-01'}]},
+   tl:[['10:39:48','TRD-03 心跳中断，数据停在此刻'],['11-27 09:55','R-1127-01：美居电器 卖出 3,000 股，已成交 1,200'],['08-01','签约；Mandate v1：禁投医药']]},
+  {id:'P05',n:'示例进取5号',py:'sljq5',cl:'赵氏家族办公室',kind:'一对一',st:'S3',ag:'TRD-02',aum:6000e4,ytd:-11.6,nav:0.8840,dd:-17.8,
+   goal:{r:10,term:'5 年',dd:20,cash:'无',div:'红利再投资'},
+   h:{'688101.SH':21.0,'688102.SH':18.5,'300601.SZ':16.2,'300501.SZ':9.1,'300502.SZ':8.4,'000401.SZ':9.6,'600701.SH':8.2,'300413.SZ':3.1},rules:rules({single:25,sector:40}),
+   fees:'管理费 1.5%/年 · 业绩报酬 20%（高水位，年末计提）',cashplan:[],wf:[['模型收益',-4.8],['约束',0],['跟踪偏离',-3.9],['现金',-0.2],['执行',-1.1],['费用',-1.6]],
+   ex:{drift:2.1,days:1,slip:-38,orders:[]},
+   tl:[['10:42','单位净值 0.8840，低于预警线 0.90'],['11-24','芯源科技、云算智能大单开盘集中成交，滑点 −52 bp'],['11-20','*ST示例传媒 被实施退市风险警示']]},
+  {id:'P06',n:'示例进取6号',py:'sljq6',cl:'孙某',kind:'一对一',st:'S3',ag:'TRD-02',aum:1800e4,ytd:-6.2,nav:0.9380,dd:-13.5,
+   goal:{r:10,term:'5 年',dd:25,cash:'无',div:'红利再投资'},
+   h:{'688101.SH':19.0,'688102.SH':17.0,'300601.SZ':15.0,'300501.SZ':9.5,'300502.SZ':8.6,'000401.SZ':10.0,'600701.SH':9.0,'300413.SZ':2.6},rules:rules({single:25,sector:40,eq:98}),
+   fees:'管理费 2.0%/年 · 业绩报酬 20%（高水位，年末计提）',cashplan:[],wf:[['模型收益',-4.8],['约束',0],['跟踪偏离',-0.6],['现金',0.2],['执行',-0.3],['费用',-0.7]],
+   ex:{drift:0.9,days:0,slip:-7,orders:[{id:'O-1126-044',code:'300413.SZ',side:'卖出',qty:30000,filled:0,st:'无法成交',reason:'跌停（11-26 起）',risk:'降'}]},
+   tl:[['11-26','*ST示例传媒 卖出 30,000 股未成交（跌停）'],['11-20','*ST示例传媒 被实施退市风险警示']]},
+  {id:'P07',n:'示例定制7号',py:'sldz7',cl:'周某',kind:'一对一',st:null,ag:'TRD-03',aum:1500e4,ytd:1.8,nav:1.0180,dd:-2.6,
+   goal:{r:4,term:'2 年',dd:8,cash:'12-15 赎回 100 万',div:'现金分红'},
+   h:{'601201.SH':18.0,'600101.SH':17.0,'600301.SH':15.0,'600801.SH':12.0,'600701.SH':10.0,'000401.SZ':10.0,'300601.SZ':15.0},rules:rules({single:20,sector:25,eq:100,cashMin:2}),
+   fees:'管理费 1.0%/年 · 无业绩报酬',cashplan:[['2026-12-15','赎回',-100e4]],wf:null,
+   ex:{drift:0,days:0,slip:-4,orders:[]},
+   tl:[['10:39:48','TRD-03 心跳中断'],['11-24','赎回申请：12-15 赎回 100 万']]},
+  {id:'P08',n:'示例多人8号',py:'sldr8',cl:'3 位持有人',kind:'多人',st:'S1',ag:'TRD-01',aum:5200e4,ytd:5.5,nav:1.0655,dd:-3.6,
+   goal:{r:6,term:'开放式',dd:10,cash:'按开放日申赎',div:'现金分红'},
+   h:{'600101.SH':15.5,'601201.SH':15.9,'600301.SH':13.6,'600801.SH':9.8,'000401.SZ':12.1,'600701.SH':11.9},rules:rules({single:20,sector:25,eq:85,cashMin:10}),
+   fees:'管理费 1.2%/年 · 业绩报酬 20%（按持有人批次高水位，12-31 计提）',cashplan:[['2026-12-31','业绩报酬计提（估算）',-18.6e4]],wf:[['模型收益',6.6],['约束',0],['跟踪偏离',-0.2],['现金',0],['执行',-0.1],['费用',-0.8]],
+   ex:{drift:0.5,days:0,slip:-6,orders:[],orphan:{t:'11-26 14:52',code:'600801.SH',side:'买入',qty:10000,px:12.71}},
+   tl:[['11-26 14:52','C 端上报一笔成交：中原化工 买入 10,000 股，找不到对应订单'],['11-20','月度再平衡完成']]},
+];
+const CLIENT = {
+  '王某':{risk:'C3',type:'个人',test:'2025-12-10 测评，2026-12-10 到期',q:'金融资产 ≥ 300 万'},
+  '陈某':{risk:'C4',type:'个人 · 医生',test:'2026-03-02 测评，有效',q:'金融资产 ≥ 300 万'},
+  '李某':{risk:'C4',type:'个人',test:'2026-05-18 测评，有效',q:'近三年年收入 ≥ 50 万'},
+  '刘某':{risk:'C4',type:'个人 · 医药行业从业',test:'2026-07-20 测评，有效',q:'金融资产 ≥ 300 万'},
+  '赵氏家族办公室':{risk:'C5',type:'机构（受益所有人 2 人）',test:'2026-01-08 测评，有效',q:'机构净资产 ≥ 1000 万'},
+  '孙某':{risk:'C5',type:'个人',test:'2026-04-11 测评，有效',q:'金融资产 ≥ 300 万'},
+  '周某':{risk:'C3',type:'个人',test:'2026-02-14 测评，有效',q:'金融资产 ≥ 300 万'},
+};
+const PYC = {'王某':'wm','陈某':'cm','李某':'lm','刘某':'lm','赵氏家族办公室':'zsjzbgs','孙某':'sm','周某':'zm'};
+const REB = {
+  'R-1127-01':{t:'均衡成长 · 月度再平衡',at:'09:45',due:'14:30',dec:'D-1127-02',reason:'月度再平衡：回到模型权重；家电小幅减仓',
+    accs:{P02:{n:4,done:4},P03:{n:3,done:2},P04:{n:3,done:1.4}},
+    fair:[{code:'000401.SZ',side:'卖出',px:{P02:58.42,P03:58.47,P04:58.61}}]},
+};
+
+/* ================= 工具 ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const accBy=id=>ACC.find(a=>a.id===id);
+const wan=v=>(v/1e4).toLocaleString('zh-CN',{maximumFractionDigits:0})+' 万';
+const yuan=v=>v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=(v,d=1)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d)+'%';
+const sgn=(v,d=1)=>`<span class="num ${v>0?'up':v<0?'down':''}">${pct(v,d)}</span>`;
+const int=v=>Math.round(v).toLocaleString('zh-CN');
+const r100=v=>Math.max(0,Math.floor(v/100)*100);
+const cashOf=a=>Math.max(0,100-Object.values(a.h).reduce((s,x)=>s+x,0));
+const indOf=c=>SEC[c].ind;
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,2800)}
+const LV={紧急:0,需处理:1,待审批:2,关注:3,知会:4,正常:5};
+const worst=arr=>arr.reduce((w,x)=>LV[x]<LV[w]?x:w,'正常');
+
+/* 演示时钟 */
+const PH={盘前:'08:50:00',盘中:'10:42:15',盘后:'15:30:00',月末:'16:00:00'};
+const toS=t=>t.split(':').reduce((s,x)=>s*60+ +x,0);
+const hms=s=>{s=Math.max(0,Math.round(s));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
+const dur=s=>{s=Math.max(0,Math.round(s));const m=Math.floor(s/60),x=s%60;return m?`${m} 分 ${x} 秒`:`${x} 秒`};
+
+/* ================= 状态 ================= */
+const S={role:'经理',phase:'盘中',base:toS(PH['盘中']),now:toS(PH['盘中']),view:'home',drawer:null,kb:0,diag:new Set(),claimed:{},handled:{},closed:new Set(),extra:[],
+  filter:'全部',opinion:{},submitted:new Set(),queue:{},decSeq:5,ai:{open:false,on:true,down:false,ctx:true,chat:[],run:40},result:null};
+setInterval(()=>{S.now++;tickDom()},1000);
+function tickDom(){
+  document.querySelectorAll('[data-since]').forEach(e=>e.textContent=dur(S.now-(+e.dataset.since)));
+  document.querySelectorAll('[data-due]').forEach(e=>{const left=+e.dataset.due-S.now;e.textContent=left>0?`${dur(left)}后升级给${e.dataset.to}`:`已升级给${e.dataset.to}`});
+  const c=$('#clock');if(c)c.textContent=hms(S.now);
+}
+
+/* ================= 引擎（演示版，确定性） ================= */
+function metrics(a){
+  const out=[];const eq=100-cashOf(a);const hs=Object.entries(a.h).sort((x,y)=>y[1]-x[1]);const byInd={};
+  hs.forEach(([c,w])=>byInd[indOf(c)]=(byInd[indOf(c)]||0)+w);
+  for(const r of a.rules){
+    let v,u=0,state='ok',txt,sec;
+    if(r.id==='single'){[sec,v]=hs[0];u=v/r.max;txt=`${SEC[sec].n} ${v.toFixed(1)}%`}
+    else if(r.id==='sector'){const [i,w]=Object.entries(byInd).sort((x,y)=>y[1]-x[1])[0];v=w;u=v/r.max;txt=`${i} ${v.toFixed(1)}%`}
+    else if(r.id==='equity'){v=eq;u=v/r.max;txt=`${v.toFixed(1)}%`}
+    else if(r.id==='cash'){v=cashOf(a);u=v>=r.min?r.min/Math.max(v,.01):1.2;txt=`${v.toFixed(1)}%`;if(v<r.min)state='breach'}
+    else if(r.id==='no_st'){const hit=hs.filter(([c])=>SEC[c].st);u=hit.length?1.2:0;txt=hit.length?hit.map(([c,w])=>`${SEC[c].n} ${w.toFixed(1)}%`).join('，'):'无';if(hit.length){state='breach';sec=hit[0][0]}}
+    else if(r.id==='excl'){const hit=hs.filter(([c])=>indOf(c)===r.match);u=hit.length?1.2:0;txt=hit.length?hit.map(([c])=>SEC[c].n).join('，'):'无';if(hit.length)state='breach'}
+    else if(r.id==='warn'||r.id==='stop'){v=a.nav;u=r.below/v;txt=a.nav.toFixed(4);if(v<r.below)state='breach'}
+    if(state==='ok'&&u){if(u>1)state='breach';else if(u>=0.95&&['single','sector','equity','warn','stop'].includes(r.id))state='near'}
+    out.push({...r,v,u,state,txt,sec,limTxt:r.max!=null?`≤ ${r.max}%`:r.min!=null?`≥ ${r.min}%`:r.below!=null?`≥ ${r.below.toFixed(2)}`:'不持有'});
+  }
+  return out;
+}
+function cashGap(a){const c=cashOf(a)/100*a.aum;const out=a.cashplan.filter(x=>x[0]<='2026-12-31'&&!x[1].includes('计提')).reduce((s,x)=>s-x[2],0);return out>c?out-c:0}
+const agentOf=a=>AGENTS[a.ag];
+const staleOf=a=>!agentOf(a).on;
+function openOrders(a){return a.ex.orders.filter(o=>!['已成交','已撤','顺延至次日','已报','部分成交'].includes(o.st))}
+function riskIssues(a){
+  const m=metrics(a);const out=[];
+  m.forEach(r=>{
+    if(r.state==='breach'){
+      if(r.id==='warn')out.push({lv:S.handled['warn-'+a.id]?'关注':'紧急',t:`净值 ${a.nav.toFixed(4)} 低于预警线`});
+      else if(r.id==='stop')out.push({lv:'紧急',t:`净值低于止损线`});
+      else if(r.id==='no_st')out.push({lv:'紧急',t:'持有 ST'});
+      else if(r.lvl==='禁止')out.push({lv:'紧急',t:`${r.t} ${r.txt}`});
+      else out.push({lv:'需处理',t:`${r.t} ${r.txt}`});
+    }else if(r.state==='near'&&r.id!=='stop')out.push({lv:'关注',t:r.id==='single'?`单票 ${r.txt}/${r.max}%`:r.id==='warn'?`净值接近预警线`:`${r.t} ${r.txt}`});
+  });
+  if(Math.abs(a.dd)>=a.goal.dd*0.8&&!m.find(r=>r.id==='warn'&&r.state==='breach'))out.push({lv:'需处理',t:`回撤 ${a.dd}% 接近客户底线 ${a.goal.dd}%`});
+  const g=cashGap(a);if(g>0&&!S.handled['cash-'+a.id])out.push({lv:'需处理',t:`现金缺口 ${wan(g)}`});
+  if(a.goalChanged&&!S.handled['mandate-'+a.id])out.push({lv:'需处理',t:'目标已变，Mandate 未更新'});
+  return out;
+}
+function execIssues(a){
+  const e=a.ex,out=[];
+  if(staleOf(a))out.push({lv:openOrders(a).length||(S.queue[a.ag]||[]).length?'紧急':'需处理',t:`${a.ag} 断线 · 数据过期`});
+  openOrders(a).forEach(o=>{
+    if(o.st==='未确认')out.push({lv:o.risk==='降'?'紧急':'需处理',t:`通达信未确认 ${SEC[o.code].n}`});
+    else if(o.st==='无法成交')out.push({lv:'需处理',t:`${SEC[o.code].n} ${o.side} ${int(o.filled)}/${int(o.qty)}（${o.reason}）`});
+    else if(o.st==='状态未知')out.push({lv:'紧急',t:`${SEC[o.code].n} ${o.side} 状态未知`});
+  });
+  if(e.drift>3&&e.days>=3)out.push({lv:'需处理',t:`偏离目标 ${e.drift.toFixed(1)} 个点 · ${e.days} 天`});
+  if(e.slip<=PEER[a.st]-20)out.push({lv:'关注',t:`本周滑点 ${e.slip} bp（同策略 ${PEER[a.st]}）`});
+  if(e.orphan&&!S.handled['orphan-'+a.id])out.push({lv:'需处理',t:'1 笔成交未经系统决策'});
+  return out;
+}
+function earnV(a){const on=a.ytd>=a.goal.r*0.92;return {on,dd:`回撤 ${pct(a.dd)} / 可承受 ${a.goal.dd}%`}}
+function statusOf(a){return worst([...riskIssues(a),...execIssues(a)].map(x=>x.lv))}
+const txtOf=arr=>arr.length?[...arr].sort((x,y)=>LV[x.lv]-LV[y.lv]).slice(0,2).map(x=>x.t).join(' · '):'正常';
+
+/* ================= 预警（规则产生，确定性） ================= */
+function alerts(){
+  const L=[];const add=x=>L.push({ph:['盘前','盘中','盘后'],...x});
+  const now=S.base;
+  /* 连接与数据 */
+  Object.entries(AGENTS).forEach(([id,g])=>{
+    if(g.on)return;
+    const accs=ACC.filter(a=>a.ag===id);const open=accs.flatMap(a=>openOrders(a).map(o=>({a,o})));const q=(S.queue[id]||[]).length;
+    const urgent=open.length||q;const raised=now-g.downAge+60;
+    add({id:'conn-'+id,cat:'连接',lv:urgent?'紧急':'需处理',roles:urgent?['交易员','经理','风控']:['交易员'],objs:[['agent',id]],
+      title:`${id}（${g.host}）断线${open.length?`，${open.length} 笔委托状态未知`:''}${q?`，${q} 笔订单暂存`:''}`,
+      why:`最后心跳 ${hms(now-g.downAge)}，已断开 <span data-since="${now-g.downAge}">${dur(S.now-(now-g.downAge))}</span>（阈值 60 秒）。下挂 ${accs.map(a=>a.n).join('、')}，数据已标为过期。`,
+      notify:`已通知交易员（企业微信、短信，${hms(raised)}）`,esc:urgent?{due:raised+300,to:'风控负责人'}:null,
+      diag:{what:`${id} 心跳中断；同网段的 TRD-01、TRD-02 正常，扶摇行情正常。`,cause:'只有这一台受影响：交易机 C 的 C 端程序或通达信无响应，或该机网络中断。',
+        steps:['远程检查交易机 C：C 端程序和通达信是否在运行',open.length?`未完成委托：${open.map(x=>`${x.a.id} ${SEC[x.o.code].n} ${x.o.side} ${int(x.o.qty)} 股（断线前已成交 ${int(x.o.filled)}）`).join('；')}。5 分钟内不能恢复，就在通达信里手工查询并处理`:'暂无未完成委托',
+          '恢复后系统自动补报持仓和委托，与断线前对比；暂存的订单重新检查后等待下发'],src:'规则：连接 · C 端断线（60 秒无心跳；有未完成委托或暂存订单时为紧急）'},
+      act:['查看 C 端',()=>openObj('agent',id)]});
+  });
+  ACC.forEach(a=>{
+    openOrders(a).forEach(o=>{
+      const s=SEC[o.code];
+      if(o.st==='未确认'){const since=now-o.age;add({id:'ord-'+o.id,cat:'执行',lv:o.risk==='降'?'紧急':'需处理',roles:['交易员','经理'],objs:[['acc',a.id]],
+        title:`${a.n} 通达信未确认：${s.n} ${o.side} ${int(o.qty)} 股`,why:`${hms(since)} 下发到 ${a.ag}，已等待 <span data-since="${since}">${dur(S.now-since)}</span>（阈值 2 分钟）。这是降风险订单。`,
+        notify:'已通知交易员（企业微信、通达信弹窗）',esc:{due:since+300,to:'经理'},fast:'降风险订单',
+        diag:{what:`委托 ${o.id} 已到达 ${a.ag}，通达信弹出了待确认窗口，交易员还没确认。`,cause:`${a.ag} 心跳正常，说明是人还没有处理。`,steps:['交易员在通达信里确认这笔委托','如果不应执行，在系统里撤回订单并写明原因'],src:'规则：执行 · 委托未确认（2 分钟；降风险订单为紧急；5 分钟升级给经理）'},
+        act:['已在通达信确认',()=>{o.st='已报';log(a,`${s.n} ${o.side} 已在通达信确认`);toast('已记录；系统会核验成交回报');render()}]});}
+      if(o.st==='无法成交'){add({id:'ord-'+o.id,cat:'执行',lv:'需处理',roles:['交易员','经理'],objs:[['acc',a.id]],
+        title:`${a.n} ${s.n} ${o.side} ${int(o.filled)}/${int(o.qty)} 股：${o.reason}`,why:`${o.reb?`调仓 ${o.reb} 的一部分，截止 ${REB[o.reb].due}。`:''}${s.limitUp?'今日涨停封板，买单无法成交。':s.limitDown?'今日跌停，卖单排队中。':''}`,
+        notify:'已通知交易员、经理',
+        diag:{what:`${s.n} 今日 ${pct(s.c,2)}，${s.limitUp?'涨停':s.limitDown?'跌停':''}。`,cause:o.side==='买入'?'涨停价上没有卖盘，限价买单无法成交。':'跌停价上买盘不足，限价卖单排队。',
+          steps:o.side==='买入'?['顺延到次日开盘继续（限价不超过次日开盘价 +2%）','或者撤单，把这部分留作现金']:['维持跌停价挂单，收盘未成交部分次日继续','风控事件记录：被动违规，处置中'],src:'规则：执行 · 无法成交（涨跌停或停牌）'},
+        act:[o.side==='买入'?'顺延到次日…':'维持挂单，次日继续…',()=>previewDefer(a,o)]});}
+    });
+    if(a.ex.drift>3&&a.ex.days>=3&&!S.handled['drift-'+a.id])add({id:'drift-'+a.id,cat:'执行',lv:'需处理',roles:['经理'],objs:[['acc',a.id]],
+      title:`${a.n} 偏离目标组合 ${a.ex.drift.toFixed(1)} 个点，已持续 ${a.ex.days} 天`,why:'阈值：偏离超过 3 个点并持续 3 个交易日。',
+      diag:{what:'和按 Mandate 裁剪后的目标组合相比，偏离合计 4.6 个点。',cause:'云算智能、光迅新能、芯源科技各低配 1.0–2.0 个点（9 月追加资金后分批建仓未完成）；康健器械因上涨超配，已超过单票缓冲线。',steps:['再平衡到目标：买入低配的几只，卖出康健器械到 9.5% 以下','注意 2027-06 的用钱计划，现金不低于 3%'],src:'规则：执行 · 偏离目标组合（3 个点 × 3 天）'},
+      act:['再平衡到目标…',()=>previewRebalanceTo(a.id)]});
+    if(a.ex.slip<=PEER[a.st]-20)add({id:'slip-'+a.id,cat:'执行',lv:'关注',ph:['盘后','盘前'],roles:['经理','交易员'],objs:[['acc',a.id]],
+      title:`${a.n} 本周执行滑点 ${a.ex.slip} bp，同策略 ${PEER[a.st]} bp`,why:'阈值：比同策略账户差 20 bp 以上。',
+      diag:{what:'本周 6 笔成交，其中 2 笔大单的滑点为 −52 bp 和 −47 bp。',cause:'芯源科技 4.9 万股、云算智能 7.7 万股集中在开盘 5 分钟成交，占当时成交量的 18%。',steps:['大单改为分时段执行（C 端拆单，10:00 后开始）','单笔超过日均成交 5% 的订单，预览时自动提示拆单'],src:'规则：执行 · 滑点偏高'},
+      act:['查看委托',()=>openObj('acc',a.id)]});
+    if(a.ex.orphan&&!S.handled['orphan-'+a.id])add({id:'orphan-'+a.id,cat:'执行',lv:'需处理',roles:['经理'],objs:[['acc',a.id]],
+      title:`${a.n} 有 1 笔成交未经系统决策`,why:`${a.ex.orphan.t} ${SEC[a.ex.orphan.code].n} ${a.ex.orphan.side} ${int(a.ex.orphan.qty)} 股 @ ${a.ex.orphan.px}，C 端上报，找不到对应订单。已入账并标记。`,
+      diag:{what:'成交已按 C 端上报入账，持仓和现金都正确。',cause:'很可能是交易员在通达信里直接下的单（当时系统在维护）。',steps:['补录投资决策理由','确认后这笔成交关联到新决策，解除标记'],src:'规则：执行 · 未经系统决策的成交'},
+      act:['补录决策…',()=>previewOrphan(a)]});
+    const m=metrics(a);
+    const w=m.find(r=>r.id==='warn'&&r.state==='breach');
+    if(w){const h=S.handled['warn-'+a.id];add({id:'warn-'+a.id,cat:'风控',lv:h?'关注':'紧急',roles:['经理','风控'],objs:[['acc',a.id]],
+      title:h?`${a.n} 净值仍低于预警线（预案已执行，持续监控）`:`${a.n} 跌破净值预警线，预案订单已备好`,
+      why:`单位净值 ${a.nav.toFixed(4)}，预警线 ${w.below.toFixed(2)}（${w.src}）；距止损线 0.85 还差 ${((a.nav/0.85-1)*100).toFixed(1)}%。${h?h:''}`,
+      notify:h?'':'已通知经理、风控（企业微信、短信）',esc:h?null:{due:now-120+300,to:'风控负责人'},fast:h?'':'降风险快道 · 经理批准即执行，风控事后复核',
+      diag:{what:'今天科技板块下跌 3–4%；芯源科技、云算智能、光迅新能合计占 55.7%。',cause:'持仓集中在进取科技的前三大标的；跟踪偏离 −3.9%，主要是 10 月加仓芯源科技比模型早了两周。',steps:[`按预案：${w.plan}`,'同时处置 *ST示例传媒','今天给赵氏家族办公室打电话说明'],src:`规则：风控 · 净值预警线（${w.src}）；预案来自 Mandate`},
+      act:h?['查看委托',()=>openObj('acc',a.id)]:['查看预案订单',()=>previewPlan(a.id)]});}
+    const near=m.find(r=>r.state==='near'&&r.id==='single');
+    if(near)add({id:'near-'+a.id,cat:'风控',lv:'关注',roles:['经理','风控'],objs:[['acc',a.id]],
+      title:`${a.n} ${SEC[near.sec].n} ${near.v.toFixed(1)}%，接近单票上限 ${near.max}%`,why:`已超过 95% 缓冲线（${(near.max*0.95).toFixed(1)}%）。被动上涨所致；下次调仓时不会再买入。`,
+      act:['打开委托',()=>openObj('acc',a.id)]});
+    if(Math.abs(a.dd)>=a.goal.dd*0.8&&!w)add({id:'dd-'+a.id,cat:'风控',lv:'需处理',roles:['经理'],objs:[['acc',a.id]],title:`${a.n} 回撤 ${a.dd}%，接近客户可承受的 ${a.goal.dd}%`,why:'阈值：达到可承受水平的 80%。',act:['打开委托',()=>openObj('acc',a.id)]});
+    const g=cashGap(a);if(g>0&&!S.handled['cash-'+a.id])add({id:'cash-'+a.id,cat:'现金',lv:'需处理',roles:['经理','运营'],objs:[['acc',a.id]],
+      title:`${a.n} 12-15 赎回 100 万，现金缺口 ${wan(g)}`,why:`现金 ${wan(cashOf(a)/100*a.aum)}；还有 12 个交易日（赎回前 5 个交易日仍未备足会升为紧急）。${staleOf(a)?`<b>注意：所在 ${a.ag} 断线，订单会暂存。</b>`:''}`,
+      diag:{what:'周某 11-24 提交赎回申请。',cause:'定制组合几乎满仓，现金只有 3%。',steps:['分 3 天卖出流动性最好的 3 只，合计约 60 万','保留 2% 现金下限'],src:'规则：现金 · 30 天内流出大于现金'},
+      act:['准备现金…',()=>previewCash(a.id)]});
+    if(a.goalChanged&&!S.handled['mandate-'+a.id])add({id:'mandate-'+a.id,cat:'约定',lv:'需处理',roles:['经理'],objs:[['acc',a.id]],
+      title:`${a.cl} 的目标变了，${a.n} 的 Mandate 还没更新`,why:`${a.goalChanged}；Mandate 仍是 v2，现金下限 3%。`,
+      diag:{what:'客户目标新增用钱计划：2027-06-15 用 200 万（约占规模 7%）。',cause:'目标变更已经记录，但没有编译进 Mandate。',steps:['起草 Mandate v3：现金下限 2027-03 起 8%，2027-05 起 15%','提交风控、合规审批'],src:'规则：约定 · 目标或限制变了，Mandate 没有新版本'},
+      act:['起草 Mandate v3…',()=>previewMandate(a)]});
+  });
+  Object.keys(SEC).filter(c=>SEC[c].st).forEach(c=>{const hs=holders(c);if(!hs.length)return;const h=S.handled['st-'+c];
+    add({id:'st-'+c,cat:'风控',lv:h?'关注':'紧急',roles:['经理','风控'],objs:[['sec',c]],
+      title:h?`${SEC[c].n} 处置中：${h}`:`${SEC[c].n} 触犯 ${hs.length} 份委托的「禁投 ST」`,why:hs.map(x=>`${x.a.n} 持有 ${x.w.toFixed(1)}%`).join('、')+'，均为禁止级。昨天 P06 的卖单因跌停未成交。',
+      notify:h?'':'已通知经理、风控（09:30）',esc:h?null:{due:toS('09:35:00'),to:'风控负责人'},fast:h?'':'降风险快道',
+      diag:{what:'11-20 被实施退市风险警示，此后 5 个交易日跌停 3 次。',cause:'两份委托在被 ST 之前已经持有，属于被动违规。',steps:['按 Mandate 预案：全部卖出，跌停价挂单','未成交部分次日开盘继续','风控事件记录：被动违规，处置中'],src:'规则：风控 · 禁止级违规（禁投 ST）'},
+      act:h?['查看证券',()=>openObj('sec',c)]:['生成卖出预览',()=>previewSellAll(c,`处置 ${SEC[c].n}`,'Mandate「禁投 ST」，禁止级，被动违规',`st-${c}`)]});});
+  Object.entries(REB).forEach(([id,r])=>{
+    const vals=Object.entries(r.accs).map(([k,v])=>[k,v.done/v.n]);const mx=Math.max(...vals.map(x=>x[1])),mn=Math.min(...vals.map(x=>x[1]));
+    if(mx-mn>0.3)add({id:'rebgap-'+id,cat:'执行',lv:'关注',ph:['盘中'],roles:['经理'],objs:[['reb',id]],title:`调仓 ${id} 各账户完成度不一致：${vals.map(([k,v])=>`${k} ${Math.round(v*100)}%`).join('、')}`,
+      why:'阈值：账户之间相差超过 30 个百分点。已自动做公平检查。',act:['查看调仓',()=>openObj('reb',id)]});
+    if(mn<1)add({id:'reb-'+id,cat:'执行',lv:'需处理',ph:['盘后'],roles:['经理','交易员'],objs:[['reb',id]],title:`调仓 ${id} 到 ${r.due} 未完成（${Math.round(vals.reduce((s,x)=>s+x[1],0)/vals.length*100)}%）`,
+      why:vals.filter(x=>x[1]<1).map(([k,v])=>`${k} ${Math.round(v*100)}%`).join('、'),act:['查看调仓',()=>openObj('reb',id)]});
+  });
+  if(!S.handled.recon)add({id:'recon',cat:'核对',lv:'需处理',ph:['盘后','盘前'],roles:['运营'],objs:[['acc','P03']],title:'示例均衡3号 现金与托管差 12,500.00',why:'账本现金比托管估值表少 12,500.00 元（11-27 估值表第 14 行）。',
+    diag:{what:'托管估值表显示 11-27 到账 12,500.00 元。',cause:'江海银行派息到账，券商回报还没上报，账本没有记。',steps:['按托管估值表补记一笔派息流水，来源写明文件和行号','明天核对券商回报，一致后关闭'],src:'规则：核对 · 账本与托管不一致'},act:['补记预览…',()=>previewRecon()]});
+  if(!S.handled.val)add({id:'val',cat:'核对',lv:'需处理',ph:['盘后','盘前'],roles:['运营'],objs:[['acc','P08']],title:'示例多人8号 11-26 估值表未到',why:'示例托管行B，阈值：T+1 中午 12:00。',act:['标记已催',()=>{S.handled.val=1;toast('已记录：12:05 邮件催收');render()}]});
+  if(!S.handled.test)add({id:'test',cat:'约定',lv:'需处理',ph:['盘前','盘后'],roles:['运营','经理'],objs:[['client','王某']],title:'王某 风险测评 12-10 到期',why:'到期后不能申购；当前委托 示例稳健1号 不受影响。',act:['发送测评邀请',()=>{S.handled.test=1;toast('测评链接已发送到王某的企业微信');render()}]});
+  add({id:'fee',cat:'现金',lv:'知会',ph:['月末'],roles:['运营'],objs:[['acc','P08']],title:'示例多人8号 业绩报酬 12-31 计提',why:'3 位持有人、5 个申购批次，按批次高水位估算 18.6 万。',act:['查看委托',()=>openObj('acc','P08')]});
+  add({id:'report',cat:'交代',lv:'待审批',ph:['月末'],roles:['经理'],title:'11 月客户报告：8 份待写观点',why:'数字和固定段落已由模板生成，补写观点后提交合规。',act:['打开报告',()=>runQuery('本月报告')]});
+  add({id:'morning',cat:'知会',lv:'知会',ph:['盘前'],roles:['经理','风控','交易员'],title:'晨报',why:'隔夜：芯源科技公告回购 5 亿元；云算智能大股东减持计划。C 端自检：TRD-01、TRD-02 通过，TRD-03 未上线。',act:['谁持有芯源科技',()=>runQuery('谁持有 芯源科技')]});
+  add({id:'close',cat:'知会',lv:'知会',ph:['盘后'],roles:['经理'],title:'收盘',why:'8 份委托合计今日 −1.4%；成交 9 笔，平均滑点 −8 bp；调仓 R-1127-01 未完成。',act:['看全部委托',()=>{S.view='home';render();$('#acctable')?.scrollIntoView({behavior:'smooth'})}]});
+  return [...S.extra,...L].filter(x=>!S.closed.has(x.id));
+}
+function myAlerts(){return alerts().filter(x=>x.roles.includes(S.role)&&x.ph.includes(S.phase)).sort((a,b)=>LV[a.lv]-LV[b.lv])}
+function log(a,t){a.tl.unshift([hms(S.now).slice(0,5),t,1])}
+function holders(code){return ACC.filter(a=>a.h[code]>0).map(a=>({a,w:a.h[code]}))}
+
+/* ================= 首页 ================= */
+function statusbar(){
+  const ags=Object.entries(AGENTS).map(([id,g])=>{const n=ACC.filter(a=>a.ag===id).length;
+    return `<button class="sb-item ${g.on?'':'bad'}" data-open="agent:${id}"><span class="dot ${g.on?'':'bad'}"></span><b class="num">${id}</b> ${g.on?`${n} 户`:`断线 <span data-since="${S.base-g.downAge}">${dur(S.now-(S.base-g.downAge))}</span>`}</button>`}).join('');
+  return `<div class="statusbar"><span class="lab">运行状态 · <span class="num" id="clock">${hms(S.now)}</span></span>${ags}
+    <button class="sb-item" data-open="feed:fy"><span class="dot"></span>行情 · 扶摇 3 秒前</button>
+    <button class="sb-item" data-open="custody:c"><span class="dot warn"></span>托管估值 7/8</button>
+    <span class="lab" style="margin-left:auto">${S.ai.on?(S.ai.down?'助理暂时不可用 · 其他功能照常':'助理可用'):'助理已关闭'}</span></div>`;
+}
+function renderHome(){
+  const list=myAlerts();S.kb=Math.min(S.kb,Math.max(0,list.length-1));
+  const n={紧急:0,需处理:0};list.forEach(x=>{if(n[x.lv]!=null)n[x.lv]++});
+  const accs=[...ACC].filter(a=>S.filter==='全部'||S.filter===statusOf(a)||S.filter===a.ag||S.filter===(a.st?STRAT[a.st].n:'定制')).sort((a,b)=>LV[statusOf(a)]-LV[statusOf(b)]);
+  const chips=['全部','紧急','需处理',...Object.keys(AGENTS),'红利低波','均衡成长','进取科技','定制'];
+  return `${statusbar()}
+  <div class="digest">${S.role} · ${S.phase}：<b>${list.length?`${list.length} 件需要你看`:'没有需要你处理的事'}</b>${n.紧急?`，其中 <b style="color:var(--urgent)">${n.紧急} 件紧急</b>`:''}${n.需处理?`、${n.需处理} 件今天要处理`:''}。${list.slice(0,2).map(x=>x.title).join('；')}</div>
+  <section class="card">
+    <div class="sec-h"><h2>待办</h2><span class="sub">由规则产生，按严重程度排序 · <kbd>J</kbd><kbd>K</kbd> 移动 <kbd>Enter</kbd> 执行</span></div>
+    ${list.length?`<ul class="feed">${list.map(todoHTML).join('')}</ul>`:'<div class="empty">没有需要处理的事。切换角色或时段，看看其他人此时看到什么。</div>'}
+  </section>
+  <section class="card" id="acctable">
+    <div class="sec-h"><h2>全部委托</h2><span class="sub">${ACC.length} 份 · ${wan(ACC.reduce((s,a)=>s+a.aum,0))} · 右键行可以操作</span><div class="right"><span class="pill est">盘中估算</span></div></div>
+    <div class="filters">${chips.map(c=>`<button class="chip ${S.filter===c?'on':''}" data-filter="${c}">${c}</button>`).join('')}</div>
+    <div class="tw"><table>
+      <thead><tr><th>委托</th><th>客户</th><th>C 端</th><th class="r">规模</th><th>赚得怎么样</th><th>守得怎么样</th><th>做得怎么样</th><th>状态</th></tr></thead>
+      <tbody>${accs.map(a=>{const e=earnV(a),st=statusOf(a);return `<tr class="click${S.drawer?.[1]===a.id?' sel':''}" data-open="acc:${a.id}" data-ctx="acc:${a.id}">
+        <td class="nw"><b>${a.n}</b> <span class="muted num">${a.id}</span><div class="muted small">${a.st?STRAT[a.st].n:'定制'}</div></td>
+        <td class="nw">${esc(a.cl)}</td>
+        <td class="nw"><span class="dot ${staleOf(a)?'bad':''}"></span> <span class="num">${a.ag}</span>${staleOf(a)?'<div><span class="pill stale">数据过期</span></div>':''}</td>
+        <td class="r num nw">${wan(a.aum)}</td>
+        <td>今年 ${sgn(a.ytd)} <span class="muted">· 目标 ${a.goal.r}%</span>${e.on?' <span class="pill ok">达标</span>':''}<div class="muted small">${e.dd}</div></td>
+        <td>${esc(txtOf(riskIssues(a)))}</td><td>${esc(txtOf(execIssues(a)))}</td>
+        <td><span class="pill ${st}">${st}</span></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">没有符合条件的委托</td></tr>'}</tbody></table></div>
+  </section>
+  <div class="foot"><span>示例数据，全部虚构</span><span>2026-11-27</span><span>预警、诊断、摘要都由规则生成，不依赖 AI</span></div>`;
+}
+function todoHTML(t,i){
+  const open=S.diag.has(t.id);const cl=S.claimed[t.id];
+  return `<li class="item${i===S.kb?' kb':''}" data-l="${t.lv}">
+    <span class="stripe"></span>
+    <div style="min-width:0">
+      <div class="t"><span class="pill ${t.lv}">${t.lv}</span><span class="cat">${t.cat}</span>${esc(t.title)}</div>
+      <div class="why">${t.why}</div>
+      <div class="meta">${t.fast?`<span class="fast">⚡ ${t.fast}</span>`:''}${t.notify?`<span>${t.notify}</span>`:''}
+        ${cl?`<span>处理人：${cl}</span>`:t.esc?`<span class="esc" data-due="${t.esc.due}" data-to="${t.esc.to}"></span>`:''}</div>
+      ${open&&t.diag?`<div class="diag"><div class="row"><b>发生了什么</b><span>${esc(t.diag.what)}</span></div><div class="row"><b>原因</b><span>${esc(t.diag.cause)}</span></div><div class="row"><b>建议</b><ol>${t.diag.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div><div class="src">${esc(t.diag.src)}</div></div>`:''}
+    </div>
+    <div class="acts">
+      ${t.diag?`<button class="btn sm" data-diag="${t.id}">${open?'收起诊断':'诊断'}</button>`:''}
+      ${(['紧急','需处理'].includes(t.lv)&&!cl)?`<button class="btn sm" data-claim="${t.id}">认领</button>`:''}
+      ${(t.objs||[]).slice(0,1).map(([k,id])=>`<button class="btn ghost sm" data-open="${k}:${id}">${k==='sec'?'证券':k==='client'?'客户':id}</button>`).join('')}
+      <button class="btn sm ${t.lv==='紧急'?'danger':'primary'}" data-act="${t.id}">${esc(t.act[0])}</button>
+    </div></li>`;
+}
+
+/* ================= 结果视图 ================= */
+function renderResult(){const R=S.result;
+  return `${statusbar()}<section class="card"><div class="sec-h"><button class="back" data-home>← 待办</button><h2>${esc(R.title)}</h2><span class="sub">${esc(R.sub||'')}</span>
+    <div class="right">${R.bulk?`<button class="btn primary" data-bulk>${esc(R.bulk[0])}</button>`:''}</div></div><div class="tw">${R.html}</div></section>`}
+
+/* ================= 对象页 ================= */
+function openObj(k,id){S.drawer=[k,id];render()}
+function drawerHTML(){const [k,id]=S.drawer;
+  return ({acc:()=>accPage(accBy(id)),sec:()=>secPage(id),strat:()=>stratPage(id),client:()=>clientPage(id),agent:()=>agentPage(id),reb:()=>rebPage(id),report:()=>reportPage(id),feed:feedPage,custody:custodyPage}[k]||(()=>''))()}
+function head(kind,title,sub){return `<div class="dh"><div style="min-width:0"><div class="k">${kind}</div><h3>${title}</h3>${sub?`<div class="muted" style="font-size:13px">${sub}</div>`:''}</div><button class="btn x" data-close aria-label="关闭">✕</button></div>`}
+function accPage(a){
+  const e=earnV(a),m=metrics(a),ri=riskIssues(a),xi=execIssues(a),g=agentOf(a);
+  const hold=Object.entries(a.h).sort((x,y)=>y[1]-x[1]);const tgt=a.st?targetOf(a):null;
+  return head(`委托 · ${a.kind}产品`,`${a.n} <span class="muted num" style="font-size:13px">${a.id}</span>`,
+    `<a href="#" data-open="client:${a.cl}">${esc(a.cl)}</a> · ${a.st?`<a href="#" data-open="strat:${a.st}">${STRAT[a.st].n}</a>`:'定制'} · ${wan(a.aum)} · 单位净值 <span class="num">${a.nav.toFixed(4)}</span> · <a href="#" data-open="agent:${a.ag}">${a.ag}</a>${staleOf(a)?' <span class="pill stale">数据过期</span>':''}`)+`
+  <div class="verdict">
+    <div><div class="lab">赚得怎么样</div><div class="val">今年 ${sgn(a.ytd)} <small>· 目标 ${a.goal.r}%</small></div><div class="muted small">${e.dd}${a.st?` · 模型 ${pct(STRAT[a.st].ytd)}`:''}</div></div>
+    <div><div class="lab">守得怎么样</div><div class="val"><span class="pill ${worst(ri.map(x=>x.lv))}">${worst(ri.map(x=>x.lv))}</span></div><div class="muted small">${esc(txtOf(ri))}</div></div>
+    <div><div class="lab">做得怎么样</div><div class="val"><span class="pill ${worst(xi.map(x=>x.lv))}">${worst(xi.map(x=>x.lv))}</span></div><div class="muted small">${esc(txtOf(xi))}</div></div>
+  </div>
+  <div class="dsec"><h4>可以做的事</h4><div class="acts-row">
+    ${a.st?`<button class="btn" data-fill="调仓 ${a.id} ">调仓…</button><button class="btn" data-rebal="${a.id}">再平衡到目标…</button>`:`<button class="btn" data-fill="卖出 中原化工 ${a.id}">卖出…</button>`}
+    ${a.cashplan.some(c=>!c[1].includes('计提'))&&cashGap(a)>0?`<button class="btn" data-cash="${a.id}">准备现金…</button>`:''}
+    <button class="btn" data-open="report:${a.id}">报告</button>
+    ${S.ai.on?`<button class="btn ai" data-ask="为什么比模型差这么多？">✦ 问助理</button>`:''}
+  </div></div>
+  <div class="dsec"><h4>约定 · 目标（签约采集）</h4><dl class="kv">
+    <dt>目标收益</dt><dd>年化 ${a.goal.r}%</dd><dt>期限</dt><dd>${a.goal.term}</dd><dt>可承受回撤</dt><dd>${a.goal.dd}%</dd><dt>用钱计划</dt><dd>${esc(a.goal.cash)}</dd><dt>分红偏好</dt><dd>${a.goal.div}</dd><dt>费用</dt><dd>${esc(a.fees)}</dd></dl></div>
+  <div class="dsec"><h4>约定 · Mandate 规则与处置预案</h4><div class="tw"><table><thead><tr><th>规则</th><th>当前</th><th>限制</th><th>利用率</th><th>级别</th><th>来源</th></tr></thead><tbody>
+    ${m.map(r=>`<tr><td>${r.t}${r.plan?`<div class="muted small">预案：${esc(r.plan)}</div>`:''}</td><td class="num">${esc(r.txt)}</td><td class="num nw">${r.limTxt}</td>
+      <td class="nw">${r.u?`<span class="bar ${r.state}"><i style="width:${Math.min(100,r.u*100)}%"></i></span>`:''}${r.state==='breach'?'<span class="pill 紧急">越界</span>':r.state==='near'?'<span class="pill 关注">接近</span>':''}</td>
+      <td class="nw">${r.lvl}</td><td class="muted">${r.src}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="dsec"><h4>履约 · 持仓与目标 <span class="right">权益 ${(100-cashOf(a)).toFixed(1)}% · 现金 ${cashOf(a).toFixed(1)}%${tgt?` · 偏离目标 ${a.ex.drift.toFixed(1)} 个点`:''}</span></h4>
+    <div class="tw"><table><thead><tr><th>证券</th><th>行业</th><th class="r">权重</th>${tgt?'<th class="r">目标</th>':''}<th class="r">市值</th><th class="r">今日</th></tr></thead><tbody>
+    ${hold.map(([c,w])=>`<tr class="click" data-open="sec:${c}" data-ctx="sec:${c}"><td class="nw">${SEC[c].n} <span class="muted num">${c}</span></td><td class="nw">${SEC[c].ind}${SEC[c].sub?' · '+SEC[c].sub:''}</td><td class="r num">${w.toFixed(1)}%</td>${tgt?`<td class="r num">${(tgt[c]??0).toFixed(1)}%</td>`:''}<td class="r num nw">${wan(w/100*a.aum)}</td><td class="r">${sgn(SEC[c].c,2)}</td></tr>`).join('')}
+    </tbody></table></div></div>
+  <div class="dsec"><h4>履约 · 执行 <span class="right">本周滑点 <span class="num">${a.ex.slip} bp</span> · 同策略 <span class="num">${PEER[a.st]} bp</span></span></h4>
+    <dl class="kv"><dt>C 端</dt><dd><a href="#" data-open="agent:${a.ag}">${a.ag}</a>（${g.host}）${g.on?' <span class="pill ok">在线</span>':` <span class="pill 紧急">断线</span> 数据停在 ${hms(S.base-g.downAge)}`}</dd></dl>
+    ${a.ex.orders.length?`<div class="tw" style="margin-top:8px"><table><thead><tr><th>委托</th><th>证券</th><th class="r">成交/数量</th><th>状态</th><th>调仓</th></tr></thead><tbody>
+      ${a.ex.orders.map(o=>`<tr><td class="num nw">${o.id}</td><td class="nw ${o.side==='买入'?'up':'down'}">${o.side} ${SEC[o.code].n}</td><td class="r num">${int(o.filled)}/${int(o.qty)}</td><td><span class="pill ${['已成交','已报','顺延至次日','部分成交'].includes(o.st)?'知会':o.st==='状态未知'?'紧急':'需处理'}">${o.st}</span> <span class="muted small">${o.reason||''}</span></td><td>${o.reb?`<a href="#" data-open="reb:${o.reb}">${o.reb}</a>`:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted" style="margin-top:6px">没有未完成的委托。</div>'}
+    ${a.ex.orphan&&!S.handled['orphan-'+a.id]?`<div class="plan" style="margin-top:8px">⚠ 未经系统决策的成交：${a.ex.orphan.t} ${SEC[a.ex.orphan.code].n} ${a.ex.orphan.side} ${int(a.ex.orphan.qty)} 股，待补录理由</div>`:''}
+  </div>
+  <div class="dsec"><h4>交代 · 和模型的差异从哪里来</h4>${a.wf?waterfall(a):'<div class="muted">定制委托没有对照模型，只对照业绩基准。</div>'}
+    ${a.cashplan.length?`<div style="margin-top:10px"><div class="group-h">现金计划</div><table><tbody>${a.cashplan.map(c=>`<tr><td class="num">${c[0]}</td><td>${c[1]}</td><td class="r num down">${yuan(c[2])}</td></tr>`).join('')}<tr><td></td><td class="muted">当前现金</td><td class="r num">${yuan(cashOf(a)/100*a.aum)}</td></tr></tbody></table></div>`:''}</div>
+  <div class="dsec"><h4>时间线</h4><ul class="tl">${a.tl.map(t=>`<li class="${t[2]?'new':''}"><span class="when num">${t[0]}</span><span class="what">${esc(t[1])}</span></li>`).join('')}</ul></div>`;
+}
+function targetOf(a){const s=STRAT[a.st],single=a.rules.find(r=>r.id==='single').max*0.95,ex=a.rules.find(r=>r.id==='excl');const t={};
+  Object.entries(s.w).forEach(([c,w])=>{if(ex&&indOf(c)===ex.match)return;t[c]=Math.min(w,single)});return t}
+function waterfall(a){
+  const rows=a.wf,total=rows.reduce((s,r)=>s+r[1],0),mx=Math.max(...[...rows.map(r=>r[1]),total].map(Math.abs),1)*1.1;let acc=0;
+  const line=(lab,v,from,cls)=>`<div class="r"><span>${lab}</span><div class="track"><span class="seg ${cls}" style="left:${50+Math.min(from,from+v)/mx*50}%;width:${Math.max(Math.abs(v)/mx*50,.6)}%"></span></div><span class="num" style="text-align:right">${pct(v)}</span></div>`;
+  const h=rows.map((r,i)=>{const s=line(r[0],r[1],i?acc:0,i===0?'pos':r[1]>=0?'pos':'neg');acc+=r[1];return s}).join('')+line('客户实得',total,0,'tot');
+  return `<div class="wf">${h}</div><div class="muted small" style="margin-top:6px">归因引擎 · 各段之和 = 今年收益 ${pct(total)}（自算，托管确认后更新）</div>`;
+}
+function secPage(code){
+  const s=SEC[code],hs=holders(code),tot=hs.reduce((x,h)=>x+h.w/100*h.a.aum,0),ratio=tot/s.p/s.cap*100;
+  return head('证券',`${s.n} <span class="muted num" style="font-size:13px">${code}</span>`,`${s.ind}${s.sub?' · '+s.sub:''} · 现价 <span class="num">${s.p.toFixed(2)}</span> ${sgn(s.c,2)}${s.limitDown?' <span class="pill 紧急">跌停</span>':s.limitUp?' <span class="pill 需处理">涨停</span>':''}`)+`
+  <div class="verdict">
+    <div><div class="lab">谁持有</div><div class="val">${hs.length} 份委托 <small>· ${wan(tot)}</small></div><div class="muted small">按日均成交 10% 估算，约 ${Math.max(.1,tot/(s.adv*.1)).toFixed(1)} 天卖完</div></div>
+    <div><div class="lab">合计持股</div><div class="val num">${ratio.toFixed(2)}%</div><div class="muted small">占总股本；4% 预警，5% 披露线</div></div>
+    <div><div class="lab">规则</div><div class="val">${s.st?'<span class="pill 紧急">ST</span>':'<span class="pill ok">无标记</span>'}</div><div class="muted small">${ACC.filter(a=>a.rules.some(r=>r.id==='excl'&&r.match===s.ind)).map(a=>a.id+' 禁投'+s.ind).join('；')||'没有委托禁投该行业'}</div></div>
+  </div>
+  <div class="dsec"><h4>可以做的事</h4><div class="acts-row">${hs.length?`<button class="btn ${s.st?'danger':''}" data-sellall="${code}">全部持有委托卖出…</button>`:''}<button class="btn" data-fill="卖出 ${s.n} ">卖出指定委托…</button></div></div>
+  <div class="dsec"><h4>持有的委托</h4><div class="tw"><table><thead><tr><th>委托</th><th>C 端</th><th class="r">权重</th><th class="r">市值</th><th>相关规则</th></tr></thead><tbody>
+  ${hs.map(h=>{const r=metrics(h.a).find(r=>(r.id==='no_st'&&s.st)||(r.id==='single'&&r.sec===code));return `<tr class="click" data-open="acc:${h.a.id}" data-ctx="acc:${h.a.id}"><td class="nw">${h.a.n} <span class="muted num">${h.a.id}</span></td><td class="nw"><span class="dot ${staleOf(h.a)?'bad':''}"></span> ${h.a.ag}</td><td class="r num">${h.w.toFixed(1)}%</td><td class="r num nw">${wan(h.w/100*h.a.aum)}</td><td>${r?`${r.t} <span class="pill ${r.state==='breach'?'紧急':r.state==='near'?'关注':'ok'}">${r.state==='breach'?'越界':r.state==='near'?'接近':'正常'}</span>`:'<span class="muted">—</span>'}</td></tr>`}).join('')||'<tr><td colspan="5" class="muted">没有委托持有</td></tr>'}
+  </tbody></table></div></div>`;
+}
+function stratPage(id){
+  const s=STRAT[id],fol=ACC.filter(a=>a.st===id),ys=fol.map(a=>a.ytd),disp=Math.max(...ys)-Math.min(...ys);
+  return head('策略 · 模型组合',s.n,`今年模型 ${sgn(s.ytd)} · 跟随 ${fol.length} 份委托`)+`
+  <div class="verdict"><div><div class="lab">模型</div><div class="val">${sgn(s.ytd)}</div><div class="muted small">委托 ${pct(Math.min(...ys))} ~ ${pct(Math.max(...ys))}</div></div>
+  <div><div class="lab">各委托之间的离散度</div><div class="val num">${disp.toFixed(1)} 个点</div><div class="muted small">${disp>3?'偏大：点开委托看差异来源':'正常'}</div></div></div>
+  <div class="dsec"><h4>可以做的事</h4><div class="acts-row"><button class="btn" data-fill="调仓 ${s.n} ">调仓…</button><button class="btn" data-fill="减仓 ${s.n} ">减仓…</button></div></div>
+  <div class="dsec"><h4>跟随的委托</h4><div class="tw"><table><thead><tr><th>委托</th><th class="r">今年</th><th class="r">相对模型</th><th class="r">偏离目标</th><th>状态</th></tr></thead><tbody>
+  ${fol.map(a=>`<tr class="click" data-open="acc:${a.id}"><td class="nw">${a.n} · ${esc(a.cl)}</td><td class="r">${sgn(a.ytd)}</td><td class="r">${sgn(a.ytd-s.ytd)}</td><td class="r num">${a.ex.drift.toFixed(1)}</td><td><span class="pill ${statusOf(a)}">${statusOf(a)}</span></td></tr>`).join('')}</tbody></table></div></div>
+  <div class="dsec"><h4>模型权重</h4><div class="tw"><table><tbody>${Object.entries(s.w).map(([c,w])=>`<tr class="click" data-open="sec:${c}"><td>${SEC[c].n}</td><td>${SEC[c].ind}</td><td class="r num">${w}%</td></tr>`).join('')}<tr><td>现金</td><td></td><td class="r num">${s.cash}%</td></tr></tbody></table></div></div>`;
+}
+function clientPage(name){
+  const c=CLIENT[name],as=ACC.filter(a=>a.cl===name);
+  return head('客户',esc(name),c?`${c.type} · 风险等级 ${c.risk}`:'多人产品持有人')+`
+  <div class="verdict"><div><div class="lab">适当性</div><div class="val">${c?esc(c.test):'—'}</div><div class="muted small">${c?esc(c.q):''}</div></div>
+  <div><div class="lab">材料</div><div class="val"><span class="pill ok">齐全</span></div><div class="muted small">测评 · 资产证明 · 合同 · 双录 · 冷静期 · 回访</div></div>
+  <div><div class="lab">目标</div><div class="val"><span class="pill ok">已采集</span></div><div class="muted small">签约必填：收益、期限、可承受回撤、用钱计划、分红偏好</div></div></div>
+  <div class="dsec"><h4>名下委托</h4><div class="tw"><table><tbody>${as.map(a=>`<tr class="click" data-open="acc:${a.id}"><td class="nw">${a.n}</td><td>目标 ${a.goal.r}% · 回撤 ≤ ${a.goal.dd}% · ${esc(a.goal.cash)}</td><td>${sgn(a.ytd)}</td><td><span class="pill ${statusOf(a)}">${statusOf(a)}</span></td></tr>`).join('')}</tbody></table></div></div>
+  <div class="dsec"><h4>可以做的事</h4><div class="acts-row"><button class="btn" data-toast="测评链接已发送">发送测评邀请</button>${S.ai.on?`<button class="btn ai" data-ask="从通话纪要提取目标变化">✦ 请助理从纪要提取变化</button>`:''}</div></div>`;
+}
+function agentPage(id){
+  const g=AGENTS[id],accs=ACC.filter(a=>a.ag===id),q=S.queue[id]||[];
+  const caps=CAPS.map(c=>[c,c.startsWith('order')||c.startsWith('cancel')?'未测（待模拟账户测试）':g.on?'通过':'—']);
+  const tl=[...(g.log||[]),...(g.on?[['09:15','启动自检通过，'+accs.length+' 个账户取得句柄']]:[[hms(S.base-g.downAge+60),'断线预警：通知交易员（企业微信、短信）'],[hms(S.base-g.downAge+15),'15 秒无心跳：下挂账户标为数据过期'],[hms(S.base-g.downAge),'最后一次心跳'],['09:15','启动自检通过，'+accs.length+' 个账户取得句柄']])];
+  return head('C 端 · 桌面 Agent',`${id} <span class="muted" style="font-size:13px">${g.host}</span>`,`<span class="num">${g.addr}</span> · 通达信多账户 · 每 5 秒心跳`)+`
+  <div class="verdict">
+    <div><div class="lab">连接</div><div class="val">${g.on?'<span class="pill ok">在线</span>':'<span class="pill 紧急">断线</span>'}</div><div class="muted small">${g.on?`最后心跳 2 秒前 · 延迟 ${g.lat} 秒`:`最后心跳 ${hms(S.base-g.downAge)} · 已断开 <span data-since="${S.base-g.downAge}">${dur(S.now-(S.base-g.downAge))}</span>`}</div></div>
+    <div><div class="lab">账户</div><div class="val">${accs.length} 个 <small>${g.on?'上报正常':'数据过期'}</small></div><div class="muted small">未完成委托 ${accs.reduce((s,a)=>s+openOrders(a).length,0)} 笔 · 暂存订单 ${q.length} 笔</div></div>
+  </div>
+  <div class="dsec"><h4>可以做的事</h4><div class="acts-row">
+    ${g.on?`<button class="btn" data-toast="已在 ${id} 的通达信弹出测试提醒">发送测试弹窗</button>`:`<button class="btn primary" data-recover="${id}">模拟：恢复连接</button><span class="muted small">真实场景：处理好交易机后，C 端会自动重连</span>`}
+  </div></div>
+  <div class="dsec"><h4>下挂账户（资金账户 → 产品）</h4><div class="tw"><table><thead><tr><th>产品</th><th>资金账户</th><th>数据时间</th><th>未完成委托</th></tr></thead><tbody>
+    ${accs.map((a,i)=>`<tr class="click" data-open="acc:${a.id}"><td class="nw">${a.n} <span class="muted num">${a.id}</span></td><td class="num">8800${id.slice(-1)}0${i+1}****</td><td class="num nw">${g.on?'实时':`<span class="pill stale">过期</span> ${hms(S.base-g.downAge)}`}</td><td>${openOrders(a).map(o=>`${SEC[o.code].n} ${o.side} ${int(o.filled)}/${int(o.qty)} <span class="pill ${o.st==='状态未知'?'紧急':'需处理'}">${o.st}</span>`).join('<br>')||'—'}</td></tr>`).join('')}
+  </tbody></table></div></div>
+  ${q.length?`<div class="dsec"><h4>暂存订单（恢复后重新检查再下发）</h4><ul class="tl">${q.map(x=>`<li><span class="when">${x.acc}</span><span>${esc(x.t)}</span></li>`).join('')}</ul></div>`:''}
+  <div class="dsec"><h4>能力自检（启动时逐个试调）</h4><div class="tw"><table><tbody>${caps.map(([c,v])=>`<tr><td class="num">${c}</td><td>${v==='通过'?'<span class="pill ok">通过</span>':v==='—'?'<span class="muted">—</span>':`<span class="pill 关注">${v}</span>`}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="dsec"><h4>时间线</h4><ul class="tl">${tl.map(t=>`<li class="${t[2]?'new':''}"><span class="when num">${t[0]}</span><span class="what">${esc(t[1])}</span></li>`).join('')}</ul></div>`;
+}
+function rebPage(id){
+  const r=REB[id],rows=Object.entries(r.accs),avg=rows.reduce((s,[,v])=>s+v.done/v.n,0)/rows.length;
+  const f=r.fair[0],px=Object.values(f.px),gap=(Math.max(...px)/Math.min(...px)-1)*100;
+  return head('调仓',`${id} · ${r.t}`,`${r.at} 下达 · 截止 ${r.due} · 决策 ${r.dec}`)+`
+  <div class="verdict"><div><div class="lab">完成率</div><div class="val num">${Math.round(avg*100)}%</div><div class="muted small">${rows.map(([k,v])=>`${k} ${Math.round(v.done/v.n*100)}%`).join(' · ')}</div></div>
+  <div><div class="lab">公平检查</div><div class="val">${gap>0.3?'<span class="pill 关注">差异偏大</span>':'<span class="pill ok">通过</span>'}</div><div class="muted small">${SEC[f.code].n} ${f.side}均价差 ${gap.toFixed(2)}%（阈值 0.3%）</div></div></div>
+  <div class="dsec"><h4>决策</h4><div>${esc(r.reason)}</div><div class="muted small">分配规则：按目标偏差，09:44 锁定</div></div>
+  <div class="dsec"><h4>各账户</h4><div class="tw"><table><thead><tr><th>委托</th><th>C 端</th><th class="r">完成</th><th>未完成</th><th class="r">${SEC[f.code].n}均价</th></tr></thead><tbody>
+  ${rows.map(([k,v])=>{const a=accBy(k);return `<tr class="click" data-open="acc:${k}"><td class="nw">${a.n}</td><td class="nw"><span class="dot ${staleOf(a)?'bad':''}"></span> ${a.ag}</td><td class="r num">${Math.round(v.done/v.n*100)}%</td><td>${a.ex.orders.filter(o=>o.reb===id).map(o=>`${SEC[o.code].n} ${int(o.filled)}/${int(o.qty)}（${o.st}）`).join('；')||'—'}</td><td class="r num">${f.px[k]?.toFixed(2)??'—'}</td></tr>`}).join('')}</tbody></table></div>
+  <div class="muted small" style="margin-top:6px">均价差 ${gap.toFixed(2)}% 未超过阈值。P04 均价略高：断线前的成交集中在 09:55 前后。检查结果已记录在调仓下。</div></div>`;
+}
+function feedPage(){return head('行情','同花顺扶摇','REST 轮询 · 持仓股每批 500 只')+`<div class="verdict"><div><div class="lab">状态</div><div class="val"><span class="pill ok">正常</span></div><div class="muted small">最近一轮 0.1 秒 · 3 秒前</div></div><div><div class="lab">兜底</div><div class="val">通达信快照</div><div class="muted small">扶摇连续 3 轮失败时切换，并发出需处理预警</div></div></div>
+  <div class="dsec"><h4>说明</h4><div class="small ink2">五档盘口取自通达信；分时由服务端用快照累积；成交量单位：扶摇为股，通达信为手，统一换算成股。</div></div>`}
+function custodyPage(){return head('托管估值','11-26 估值表','对外以托管为准；自算值只用于核对')+`<div class="dsec"><div class="tw"><table><thead><tr><th>产品</th><th>托管</th><th>状态</th></tr></thead><tbody>${ACC.map(a=>`<tr class="click" data-open="acc:${a.id}"><td>${a.n}</td><td>${a.id==='P08'?'示例托管行B':'示例托管行A'}</td><td>${a.id==='P08'&&!S.handled.val?'<span class="pill 需处理">未到</span>':a.id==='P03'&&!S.handled.recon?'<span class="pill 需处理">现金差 12,500.00</span>':'<span class="pill ok">一致</span>'}</td></tr>`).join('')}</tbody></table></div></div>`}
+const REPORT_TPL=a=>`${a.cl}，您好：
+
+截至 11 月 27 日，${a.n} 今年收益 ${pct(a.ytd)}，您设定的目标是年化 ${a.goal.r}%；期间最大回撤 ${pct(a.dd)}，在您可承受的 ${a.goal.dd}% 以内。
+
+和策略模型相比，差异主要来自${a.wf?a.wf.slice(1).filter(x=>x[1]<0).sort((x,y)=>x[1]-y[1]).slice(0,2).map(x=>x[0]).join('和'):'组合定制'}。${a.id==='P04'?'其中「禁投医药」是您签约时提出的要求，今年医药板块表现较好，这项约束让组合少赚了约 1.9 个点。':''}
+
+本期主要操作：11-27 月度再平衡。费用：${a.fees}。
+（数字为自算估算值，以托管估值为准。投资有风险，过往业绩不代表未来表现。）`;
+const lint=t=>/确保|保本|稳赚|保证收益/.test(t);
+function reportPage(id){
+  const a=accBy(id),op=S.opinion[id]??'',bad=lint(op);
+  return head('客户报告 · 11 月',`${a.n} · ${esc(a.cl)}`,'正文由模板生成，数字来自引擎；经理补写观点后提交合规')+`
+  <div class="dsec"><h4>正文（模板）</h4><div class="report">${esc(REPORT_TPL(a))}</div></div>
+  <div class="dsec"><h4>经理观点 <span class="right">${S.ai.on?`<button class="btn ai sm" data-ask="起草经理观点">✦ 请助理起草</button>`:''}</span></h4>
+    <textarea class="opinion" id="op" data-rep="${id}" placeholder="写下本期观点和下一步安排">${esc(op)}</textarea></div>
+  <div class="dsec"><h4>用语检查（规则，不依赖 AI）</h4>${bad?`<div class="diag"><div class="row"><b>违规用语</b><span>${esc(op).replace(/(确保|保本|稳赚|保证收益)/g,'<mark class="lint">$1</mark>')}</span></div><div class="row"><b>建议</b><span>改为「力争在您可承受的波动内达成目标」</span></div></div><div class="acts-row" style="margin-top:8px"><button class="btn" data-fix="${id}">采用建议</button></div>`:op?'<span class="pill ok">通过</span> 没有收益承诺用语；数字与引擎一致；含风险揭示':'<span class="muted">写完观点后自动检查</span>'}</div>
+  <div class="dsec"><div class="acts-row"><button class="btn primary" data-submit="${id}" ${bad||!op||S.submitted.has(id)?'disabled':''}>提交合规审批</button><span class="muted small">${S.submitted.has(id)?'已提交':bad?'先处理用语问题':!op?'先写观点':'合规通过后发送到客户企业微信，留存记录'}</span></div></div>`;
+}
+
+/* ================= 预览 → 确认 ================= */
+function ord(a,code,side,pts,note){const s=SEC[code];return {code,side,qty:r100(pts/100*a.aum/s.p),px:s.p,note}}
+function checksFor(a,orders,extra=[]){
+  const c=[{ok:true,t:'可用数量'},{ok:true,t:'事前检查：执行后不越界'}];
+  if(orders.some(o=>SEC[o.code].limitDown&&o.side==='卖出'))c.push({ok:false,t:'跌停：可能部分成交，余量次日继续'});
+  if(orders.some(o=>SEC[o.code].limitUp&&o.side==='买入'))c.push({ok:false,t:'涨停：买单可能无法成交'});
+  if(staleOf(a))c.push({ok:false,t:`${a.ag} 断线：订单暂存，恢复后重新检查再下发`});
+  return c.concat(extra);
+}
+let SH=null;
+function openSheet(p){SH={stage:'preview',...p};SH.rows.forEach(r=>{r.on=r.on??true});drawSheet();$('#scrim').hidden=false;setTimeout(()=>$('#sheet .sf .btn')?.focus(),30)}
+function closeSheet(){$('#scrim').hidden=true;SH=null}
+function previewPlan(id){
+  const a=accBy(id),w=a.rules.find(r=>r.id==='warn'),eq=100-cashOf(a),need=eq-w.planEq+0.5;
+  const pool=Object.entries(a.h).filter(([c])=>!SEC[c].st).sort((x,y)=>SEC[y[0]].adv-SEC[x[0]].adv),sw=pool.reduce((s,[,v])=>s+v,0);
+  const orders=pool.map(([c,v])=>ord(a,c,'卖出',need*v/sw)).filter(o=>o.qty>0);
+  openSheet({title:`${a.n} · 预警线处置预案`,kind:'降风险',cmd:`预案 ${a.id} 净值预警线`,
+    reason:`单位净值 ${a.nav.toFixed(4)} 低于预警线 0.90（合同第 15 条）。按预案：${w.plan}。`,
+    rows:[{a,orders,checks:checksFor(a,orders,[{ok:true,t:`执行后权益约 ${(eq-need).toFixed(1)}%`}])}],
+    route:'降风险快道：<b>经理一人批准即执行</b>，风控事后复核。下发前按最新行情再检查一次。',
+    verify:()=>`权益降到 ${(100-cashOf(a)).toFixed(1)}%，低于 60%，预案执行完毕；净值仍低于预警线，预警降为「关注」，继续监控`,
+    onDone:()=>{S.handled['warn-'+id]='预案已执行。'}});
+}
+function previewSellAll(code,title,reason,alertId){
+  const rows=holders(code).map(({a,w})=>{const o={code,side:'卖出',qty:r100(w/100*a.aum/SEC[code].p),px:SEC[code].p};return {a,orders:[o],checks:checksFor(a,[o])}});
+  openSheet({title,kind:'降风险',reason,rows,cmd:`卖出 ${SEC[code].n} 全部`,route:'降风险快道：<b>经理一人批准即执行</b>，风控事后复核。',
+    verify:()=>SEC[code].limitDown?'跌停，部分成交；仍持有，预警保持打开（降为关注），余量排入次日':'已全部卖出，规则恢复正常',
+    onDone:()=>{if(alertId)S.handled[alertId]=SEC[code].limitDown?'部分成交，余量次日继续':'已卖出'}});
+}
+function previewCash(id){
+  const a=accBy(id),need=60e4/a.aum*100,pool=Object.entries(a.h).sort((x,y)=>SEC[y[0]].adv-SEC[x[0]].adv).slice(0,3),sw=pool.reduce((s,[,v])=>s+v,0);
+  const orders=pool.map(([c,v])=>ord(a,c,'卖出',need*v/sw,'分 3 天执行'));
+  openSheet({title:`${a.n} · 为 12-15 赎回准备现金`,kind:'中性',cmd:`准备现金 ${a.id} 60 2026-12-15`,reason:'周某 12-15 赎回 100 万；现金 45 万，卖出约 60 万，保留 2% 现金下限。',
+    rows:[{a,orders,checks:checksFor(a,orders,[{ok:true,t:'执行后现金约 7%，覆盖赎回'}])}],route:'正常流程：经理批准；不含「确认」级规则。',
+    verify:()=>staleOf(a)?'订单暂存于 '+a.ag+'，恢复后下发':'现金已覆盖赎回',onDone:()=>{S.handled['cash-'+id]=1}});
+}
+function previewRebalanceTo(id){
+  const a=accBy(id),t=targetOf(a),orders=[];
+  Object.keys({...t,...a.h}).forEach(c=>{const d=(t[c]??0)-(a.h[c]??0);if(Math.abs(d)>=0.4)orders.push(ord(a,c,d>0?'买入':'卖出',Math.abs(d),d<0?`回到目标 ${(t[c]??0).toFixed(1)}%`:''))});
+  openSheet({title:`${a.n} · 再平衡到目标组合`,kind:'中性',cmd:`再平衡 ${a.id}`,reason:`偏离目标组合 ${a.ex.drift.toFixed(1)} 个点，已持续 ${a.ex.days} 天（阈值 3 个点 × 3 天）。`,
+    rows:[{a,orders:orders.filter(o=>o.qty>0),checks:checksFor(a,orders,[{ok:true,t:'执行后偏离约 0.8 个点'},{ok:true,t:'现金不低于 3%'}])}],route:'正常流程：经理批准。',
+    verify:()=>{a.ex.drift=0.8;a.ex.days=0;return '偏离降到 0.8 个点，执行预警关闭'},onDone:()=>{S.handled['drift-'+id]=1}});
+}
+function previewDefer(a,o){
+  openSheet({title:`${a.n} · ${SEC[o.code].n} ${o.side==='买入'?'顺延到次日':'维持挂单，次日继续'}`,kind:'执行调整',notTrade:true,
+    reason:o.side==='买入'?'涨停无法成交；顺延到 11-28 开盘，限价不超过开盘价 +2%。':'跌停排队；收盘未成交部分 11-28 开盘继续。',
+    rows:[{a,ledger:[[o.id,`${SEC[o.code].n} ${o.side} ${int(o.qty-o.filled)} 股`,o.side==='买入'?'顺延至 11-28 开盘':'维持，次日继续','']],checks:[{ok:true,t:'调仓截止时点相应顺延，记录原因'}]}],
+    route:'交易员或经理确认即可，留痕。',verify:()=>'已顺延，原预警关闭；次日开盘重新跟踪',onDone:()=>{o.st='顺延至次日'}});
+}
+function previewOrphan(a){const o=a.ex.orphan;
+  openSheet({title:`${a.n} · 补录决策`,kind:'账务',notTrade:true,reason:'11-26 系统维护期间，按月度计划在通达信手工买入中原化工 10,000 股。',
+    rows:[{a,ledger:[['成交',`${o.t} ${SEC[o.code].n} ${o.side} ${int(o.qty)} 股 @ ${o.px}`,'关联到新决策 D-1127-0'+S.decSeq,'']],checks:[{ok:true,t:'成交已入账，持仓正确'},{ok:true,t:'事后检查：不越界'}]}],
+    route:'经理补录，风控可见。',verify:()=>'已关联决策，标记解除',onDone:()=>{S.handled['orphan-'+a.id]=1}});
+}
+function previewRecon(){const a=accBy('P03');
+  openSheet({title:'示例均衡3号 · 补记派息',kind:'账务',notTrade:true,reason:'托管估值表 11-27 第 14 行：江海银行派息 12,500.00 元到账；券商回报未上报。',
+    rows:[{a,ledger:[['派息','601201.SH 江海银行','+12,500.00','来源：示例托管行A_估值表_20261127.xlsx 第 14 行']],checks:[{ok:true,t:'补记后与托管一致'},{ok:true,t:'只追加，不修改原记录'}]}],
+    route:'运营确认即生效，记录操作人和来源。',verify:()=>'重新核对：与托管一致，差异关闭',onDone:()=>{S.handled.recon=1}});
+}
+function previewMandate(a){
+  openSheet({title:`${a.n} · Mandate v3 草稿`,kind:'约定',notTrade:true,reason:a.goalChanged,
+    rows:[{a,ledger:[['现金比例','≥ 3%','2027-03 起 ≥ 8%；2027-05 起 ≥ 15%','来源：客户目标（10-18 用钱计划）'],['其他规则','不变','','']],checks:[{ok:true,t:'按当前持仓，2027-03 前不会触发'},{ok:true,t:'与合同第 11、12 条一致'}]}],
+    route:'提交风控、合规审批；生效后新增版本，旧版本保留。',verify:()=>'已提交审批，约定变更预警关闭',onDone:()=>{S.handled['mandate-'+a.id]=1}});
+}
+/* 指令 → 预览（确定性解析） */
+const VERBS=['调仓','减仓','卖出','准备现金','再平衡'];
+const INDS=[...new Set(Object.values(SEC).flatMap(s=>[s.ind,s.sub].filter(Boolean)))];
+const matchSec=(c,t)=>SEC[c].ind===t||SEC[c].sub===t||SEC[c].n===t||c===t||SEC[c].n.replace('*','')===t.replace('*','');
+const stratBy=t=>Object.keys(STRAT).find(k=>STRAT[k].n===t);
+function parseCmd(s){
+  const tk=s.trim().replace(/→/g,' → ').split(/\s+/).filter(Boolean);const v=tk[0];
+  if(v==='调仓'){const [,tgt,from,pts]=tk;const ai=tk.indexOf('→'),exi=tk.indexOf('除外');const to=ai>0?tk[ai+1]:undefined;const excl=exi>0?tk.slice(exi+1):[];
+    return {v,slots:[['策略或委托',tgt],['证券或行业',from],['±点数',pts],['→ 加到（可选）',ai>0?('→ '+(to||'')):''],['除外（可选）',excl.join(' ')]],ok:!!(tgt&&from&&pts&&/^[-+]?\d/.test(pts)&&(ai<0||to)&&(exi<0||excl.length)),tgt,from,pts:+pts,to:ai>0?to:null,excl}}
+  if(v==='减仓'){const [,tgt,p]=tk;return {v,slots:[['策略、委托或全部',tgt],['比例',p]],ok:!!(tgt&&/^\d+%?$/.test(p||'')),tgt,p:parseFloat(p)}}
+  if(v==='卖出'){const [,sec,...who]=tk;return {v,slots:[['证券',sec],['委托或全部',who.join(' ')]],ok:!!(sec&&who.length),sec,who}}
+  if(v==='准备现金'){const [,acc,amt,date]=tk;return {v,slots:[['委托',acc],['金额（万）',amt],['日期（可选）',date]],ok:!!(acc&&amt),acc,amt}}
+  if(v==='再平衡'){const [,acc]=tk;return {v,slots:[['委托',acc]],ok:!!acc,acc}}
+  return null;
+}
+function execCmd(s){
+  const c=parseCmd(s);if(!c||!c.ok){toast('指令不完整：按提示补全');return false}
+  if(c.v==='调仓'){
+    const sid=stratBy(c.tgt);const pool=sid?ACC.filter(a=>a.st===sid):[accBy(c.tgt)].filter(Boolean);if(!pool.length){toast('找不到策略或委托：'+c.tgt);return false}
+    const rows=[],skipped=[];
+    for(const a of pool){
+      if(c.excl.includes(a.id)){skipped.push({a,why:'按指令除外'+(a.rules.some(r=>r.id==='excl')?`；Mandate 也禁投${a.rules.find(r=>r.id==='excl').match}`:'')});continue}
+      const from=Object.entries(a.h).filter(([k])=>matchSec(k,c.from)),fw=from.reduce((s,[,w])=>s+w,0);
+      if(!fw){skipped.push({a,why:`没有持有${c.from}`});continue}
+      const n=Math.abs(c.pts);const orders=from.map(([k,w])=>ord(a,k,c.pts<0?'卖出':'买入',n*w/fw));let flag='';
+      if(c.to){const to=Object.keys(SEC).filter(k=>matchSec(k,c.to)&&!SEC[k].st);const ex=a.rules.find(r=>r.id==='excl'&&to.some(k=>indOf(k)===r.match));
+        if(ex)flag=`Mandate 禁投${ex.match}：不买入${c.to}，卖出所得留作现金`;
+        else{const cap=a.rules.find(r=>r.id==='single').max*0.95;to.forEach(k=>{const cur=a.h[k]||0,room=Math.max(0,cap-cur),want=n/to.length,got=Math.min(room,want);
+          if(got>0)orders.push(ord(a,k,'买入',got,got<want-0.05?`按单票缓冲截到 ${cap.toFixed(1)}%`:''));
+          if(got<want-0.05)flag=room<=0?`${SEC[k].n} 已 ${cur.toFixed(1)}%，超过单票缓冲 ${cap.toFixed(1)}%，不买入；卖出所得留作现金`:`${SEC[k].n} 只能买 ${got.toFixed(1)} 个点（单票缓冲 ${cap.toFixed(1)}%），其余留作现金`})}}
+      rows.push({a,orders,flag,checks:checksFor(a,orders,[{ok:!flag,t:flag?'部分执行':'按指令全部执行'}])});
+    }
+    if(!rows.length){toast('没有委托需要执行');return false}
+    openSheet({title:`调仓 · ${c.tgt} ${c.from} ${c.pts>0?'+':''}${c.pts} 个点${c.to?' → '+c.to:''}`,kind:c.pts<0&&!c.to?'降风险':'中性',cmd:s.trim(),reason:`经理判断：${c.tgt}中${c.from}${c.pts<0?'降':'加'} ${Math.abs(c.pts)} 个点${c.to?'，加到'+c.to:''}。`,rows,skipped,
+      route:'正常流程：经理批准；买入涉及「确认」级规则的，需风控放行。',verify:()=>'各账户成交后，偏离和约束已重新检查'});return true;
+  }
+  if(c.v==='减仓'){const sid=stratBy(c.tgt);const pool=c.tgt==='全部'?ACC:sid?ACC.filter(a=>a.st===sid):[accBy(c.tgt)].filter(Boolean);if(!pool.length){toast('找不到：'+c.tgt);return false}
+    const rows=pool.map(a=>{const orders=Object.entries(a.h).map(([k,w])=>ord(a,k,'卖出',w*c.p/100)).filter(o=>o.qty>0);return {a,orders,checks:checksFor(a,orders)}});
+    openSheet({title:`减仓 · ${c.tgt} ${c.p}%`,kind:'降风险',cmd:s.trim(),reason:`经理判断：${c.tgt}减仓 ${c.p}%。`,rows,route:'降风险快道：<b>经理一人批准即执行</b>，风控事后复核。',verify:()=>'各账户权益已按比例降低'});return true}
+  if(c.v==='卖出'){const code=Object.keys(SEC).find(k=>matchSec(k,c.sec));if(!code){toast('找不到证券：'+c.sec);return false}
+    if(c.who.includes('全部')){previewSellAll(code,`卖出 ${SEC[code].n}（全部持有委托）`,SEC[code].st?'Mandate「禁投 ST」，禁止级':'经理判断',SEC[code].st?'st-'+code:null);return true}
+    const rows=c.who.map(accBy).filter(a=>a&&a.h[code]).map(a=>{const o={code,side:'卖出',qty:r100(a.h[code]/100*a.aum/SEC[code].p),px:SEC[code].p};return {a,orders:[o],checks:checksFor(a,[o])}});
+    if(!rows.length){toast('这些委托没有持有'+SEC[code].n);return false}
+    openSheet({title:`卖出 ${SEC[code].n}`,kind:'降风险',cmd:s.trim(),reason:'经理判断',rows,route:'降风险快道：<b>经理一人批准即执行</b>，风控事后复核。',verify:()=>'已卖出'});return true}
+  if(c.v==='准备现金'){if(!accBy(c.acc)){toast('找不到委托：'+c.acc);return false}previewCash(c.acc);return true}
+  if(c.v==='再平衡'){if(!accBy(c.acc)?.st){toast('只有跟随模型的委托可以再平衡到目标');return false}previewRebalanceTo(c.acc);return true}
+}
+function drawSheet(){
+  const p=SH,isTrade=!p.notTrade;
+  const rows=p.rows.map((r,i)=>`<div class="accrow${r.flag||staleOf(r.a)?' flag':''}${r.on?'':' off'}">
+    <div class="ah"><label><input type="checkbox" data-on="${i}" ${r.on?'checked':''} ${p.stage!=='preview'?'disabled':''}>${r.a.n} <span class="muted num">${r.a.id}</span></label>
+      <span class="muted small">${esc(r.a.cl)} · ${wan(r.a.aum)} · <span class="dot ${staleOf(r.a)?'bad':''}"></span> ${r.a.ag}</span>${r.flag?'<span class="pill 需处理">需注意</span>':''}</div>
+    ${r.flag?`<div class="note">⚠ ${esc(r.flag)}</div>`:''}
+    ${r.orders?`<div class="tw"><table><thead><tr><th>方向</th><th>证券</th><th class="r">数量（股）</th><th class="r">参考价</th><th class="r">金额</th><th>说明</th></tr></thead><tbody>
+      ${r.orders.map((o,j)=>`<tr><td class="${o.side==='买入'?'up':'down'}">${o.side}</td><td class="nw">${SEC[o.code].n} <span class="muted num">${o.code}</span></td>
+      <td class="r"><input class="qty num" data-q="${i}:${j}" value="${o.qty}" inputmode="numeric" ${p.stage!=='preview'?'disabled':''} aria-label="数量"></td><td class="r num">${o.px.toFixed(2)}</td><td class="r num nw">${wan(o.qty*o.px)}</td><td class="muted">${esc(o.note||'')}</td></tr>`).join('')}</tbody></table></div>`:''}
+    ${r.ledger?`<div class="tw"><table><tbody>${r.ledger.map(l=>`<tr><td class="nw">${l[0]}</td><td>${esc(l[1])}</td><td class="num">${esc(l[2])}</td><td class="muted">${esc(l[3])}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <div class="checks">${r.checks.map(c=>`<span class="${c.ok?'ok':'bad'}">${c.ok?'✓':'!'} ${esc(c.t)}</span>`).join('')}</div></div>`).join('');
+  const sk=(p.skipped||[]).length?`<div class="group-h">不参与</div>${p.skipped.map(s=>`<div class="muted small">${s.a.n} ${s.a.id}：${esc(s.why)}</div>`).join('')}`:'';
+  const on=p.rows.filter(r=>r.on),nOrd=on.reduce((s,r)=>s+(r.orders?.length||0),0);
+  let body,foot;
+  if(p.stage==='preview'){
+    body=`${p.cmd?`<div><span class="group-h">指令</span> <span class="cmdline">${esc(p.cmd)}</span>${p.fromAI?' <span class="pill ai">✦ 由助理翻译，已经你确认</span>':''}</div>`:''}<div class="route">${p.route}</div>${rows}${sk}
+      <div><div class="group-h">${isTrade?'决策理由（写入投资决策，每笔订单都追溯到这里）':'说明（留痕）'}</div><textarea class="reason" id="reason">${esc(p.reason)}</textarea></div>`;
+    foot=`<button class="btn ${p.kind==='降风险'?'danger':'primary'}" data-confirm ${on.length?'':'disabled'}>${isTrade?`确认 ${on.length} 份委托 · ${nOrd} 笔`:'确认'}</button><button class="btn" data-cancel>取消</button><span class="muted small">默认全部接受；只需处理标出的项。可以取消勾选，或直接改数量。</span>`;
+  }else if(p.stage==='code'){
+    body=`<div class="route">交易类确认需要二次验证。</div><div class="acts-row"><label for="code">验证码</label><input class="code" id="code" maxlength="6" inputmode="numeric" placeholder="······" autocomplete="one-time-code"><span class="muted small">演示：任意 6 位数字</span></div>`;
+    foot=`<button class="btn primary" data-verify>验证并下发</button><button class="btn" data-back>返回</button>`;
+  }else{
+    body=`<ul class="steps">${p.steps.map(s=>`<li class="${s.s}"><span class="sd">${s.s==='done'?'✓':s.s==='hold'?'!':''}</span><span>${esc(s.t)}</span>${s.x?`<span class="muted small">${esc(s.x)}</span>`:''}</li>`).join('')}</ul>
+      ${p.waitTdx?`<div class="acts-row"><button class="btn primary" data-tdx>模拟：交易员在通达信中确认</button><span class="muted small">通达信已弹出待确认委托（notify=1）；2 分钟未确认会预警</span></div>`:''}`;
+    foot=`<button class="btn" data-cancel>${p.finished?'完成':'放到后台'}</button>`;
+  }
+  $('#sheet').innerHTML=`<div class="sh"><div style="min-width:0"><div class="muted small">${p.stage==='preview'?'预览':'确认'} · ${p.kind}</div><h3>${esc(p.title)}</h3></div><button class="btn x" data-cancel style="margin-left:auto" aria-label="关闭">✕</button></div><div class="sb">${body}</div><div class="sf">${foot}</div>`;
+}
+function startExec(){
+  const p=SH,on=p.rows.filter(r=>r.on);p.stage='exec';
+  if(p.notTrade){p.finished=true;p.onDone?.();p.steps=[{t:'已确认，记录操作人和来源',s:'done'},{t:'核验：'+p.verify(),s:'done'}];on.forEach(r=>log(r.a,p.title+'：已确认'));drawSheet();render();return}
+  const dec='D-1127-0'+(S.decSeq++),live=on.filter(r=>!staleOf(r.a)),held=on.filter(r=>staleOf(r.a));
+  held.forEach(r=>{(S.queue[r.a.ag]??=[]).push({acc:r.a.id,t:`${p.title}：${r.orders.length} 笔`,r});log(r.a,`${p.title}：${r.orders.length} 笔暂存（${r.a.ag} 断线）`)});
+  p.steps=[{t:`已写入投资决策 ${dec}`,s:'done'},{t:'已批准'+(p.kind==='降风险'?'（降风险快道，风控事后复核）':''),s:'done'},{t:'下发前按最新行情复核',s:'doing'},
+    ...(held.length?[{t:`${held.map(r=>r.a.id).join('、')} 暂存：${[...new Set(held.map(r=>r.a.ag))].join('、')} 断线`,s:'hold',x:'恢复连接后重新检查再下发；断线预警已升为紧急'}]:[]),
+    ...(live.length?[{t:'通达信待确认（交易员）',s:''},{t:'成交回报',s:''},{t:'核验',s:''}]:[])];
+  if(p.kind==='降风险')S.extra.unshift({id:'rev-'+dec,cat:'风控',lv:'需处理',ph:['盘前','盘中','盘后','月末'],roles:['风控'],title:`事后复核：${p.title}`,why:`决策 ${dec}，经理按降风险快道批准。请复核理由和执行结果。`,act:['复核通过',()=>{S.closed.add('rev-'+dec);toast('已复核，记录在决策下');render()}]});
+  if(live.length){const tid='tdx-'+dec;p.tid=tid;S.extra.unshift({id:tid,cat:'执行',lv:'需处理',ph:['盘前','盘中','盘后','月末'],roles:['交易员'],title:`通达信待确认 ${live.reduce((s,r)=>s+r.orders.length,0)} 笔：${p.title}`,why:`决策 ${dec}；涉及 ${live.map(r=>`${r.a.id}（${r.a.ag}）`).join('、')}。2 分钟未确认会升级。`,act:['已在通达信确认',()=>{S.closed.add(tid);toast('已记录');render()}]});
+    live.forEach(r=>log(r.a,`${p.title}：${r.orders.length} 笔已下发 ${r.a.ag}`));
+    setTimeout(()=>{if(SH!==p)return;const i=p.steps.findIndex(s=>s.t==='下发前按最新行情复核');p.steps[i].s='done';const j=p.steps.findIndex(s=>s.t.startsWith('通达信待确认'));p.steps[j].s='doing';p.steps[j].x=`已下发到 ${[...new Set(live.map(r=>r.a.ag))].join('、')}`;p.waitTdx=true;drawSheet()},900);
+  }else{const i=p.steps.findIndex(s=>s.t==='下发前按最新行情复核');p.steps[i].s='done';p.finished=true;p.onDone?.()}
+  drawSheet();render();
+}
+function tdxConfirm(){
+  const p=SH,live=p.rows.filter(r=>r.on&&!staleOf(r.a));p.waitTdx=false;
+  const j=p.steps.findIndex(s=>s.t.startsWith('通达信待确认'));p.steps[j].s='done';p.steps[j].x='交易员已确认';p.steps[j+1].s='doing';drawSheet();S.closed.add(p.tid);
+  setTimeout(()=>{
+    const lim=live.some(r=>r.orders.some(o=>SEC[o.code].limitDown&&o.side==='卖出'));
+    live.forEach(r=>{r.orders.forEach(o=>{const f=SEC[o.code].limitDown&&o.side==='卖出'?0.4:SEC[o.code].limitUp&&o.side==='买入'?0:1;const pts=o.qty*o.px/r.a.aum*100*f;
+      if(o.side==='卖出'){r.a.h[o.code]=Math.max(0,+((r.a.h[o.code]||0)-pts).toFixed(2));if(r.a.h[o.code]<0.05)delete r.a.h[o.code]}else if(pts>0)r.a.h[o.code]=+((r.a.h[o.code]||0)+pts).toFixed(2)});
+      log(r.a,`${p.title}：成交回报已入账`)});
+    p.steps[j+1].s='done';p.steps[j+1].x=lim?'*ST示例传媒 跌停，部分成交，余量排入次日':'全部成交，平均滑点 −6 bp';
+    p.onDone?.();p.steps[j+2].s='done';p.steps[j+2].x=p.verify();p.finished=true;drawSheet();render()},1300);
+}
+
+/* ================= 输入框：找、查、做（确定性） ================= */
+const QUERIES=[['谁持有','谁持有 [证券]'],['接近上限','哪些委托接近或越过约束'],['执行不到位','哪些委托做得不到位'],['本月报告','11 月客户报告']];
+function objMatches(v){
+  const lv=v.toLowerCase(),out=[];
+  ACC.forEach(a=>{if((a.id+a.n+a.cl+a.py).toLowerCase().includes(lv))out.push({t:`${a.n} · ${a.cl}`,k:'委托 '+a.id,run:()=>openObj('acc',a.id)})});
+  Object.entries(SEC).forEach(([c,s])=>{if((c+s.n+s.py).toLowerCase().includes(lv))out.push({t:`${s.n} ${c}`,k:'证券',run:()=>openObj('sec',c)})});
+  Object.entries(STRAT).forEach(([k,s])=>{if((s.n+s.py).includes(lv))out.push({t:s.n,k:'策略',run:()=>openObj('strat',k)})});
+  Object.keys(CLIENT).forEach(n=>{if((n+PYC[n]).includes(lv))out.push({t:n,k:'客户',run:()=>openObj('client',n)})});
+  Object.keys(AGENTS).forEach(id=>{if(id.toLowerCase().includes(lv)||(lv.length>=2&&'c端'.includes(lv)))out.push({t:`${id} ${AGENTS[id].host}`,k:'C 端',run:()=>openObj('agent',id)})});
+  return out;
+}
+function candidates(slot){
+  if(/策略|委托/.test(slot))return [...Object.values(STRAT).map(s=>s.n),...(slot.includes('全部')?['全部']:[]),...ACC.map(a=>a.id)];
+  if(slot==='证券或行业')return [...INDS,...Object.values(SEC).map(s=>s.n)];
+  if(slot.startsWith('→'))return ['→ 器械','→ 银行','→ 公用事业'];
+  if(slot==='证券')return Object.values(SEC).map(s=>s.n);
+  if(slot==='±点数')return ['-1','-2','+1','+2'];
+  if(slot==='比例')return ['10%','20%','30%','50%'];
+  if(slot==='金额（万）')return ['60','100'];
+  return [];
+}
+let SUG=[],sel=0;
+function suggestions(v){
+  const tv=v.trim(),out=[];S.tpl=null;
+  if(!tv)return [{h:'找（名称、代码、拼音首字母）'},{t:'P05',k:'委托',fill:'P05'},{t:'jhcz',k:'拼音 → 均衡成长',fill:'jhcz'},{t:'TRD-03',k:'C 端',fill:'TRD-03'},
+    {h:'查'},...QUERIES.map(q=>{const t=q[0]==='谁持有'?'谁持有 *ST示例传媒':q[0];return {t,k:q[1],run:()=>runQuery(t)}}),
+    {h:'做（指令模板，逐项补全）'},{t:'调仓 均衡成长 家电 -2 → 器械 除外 P04',k:'调仓预览',fill:'调仓 均衡成长 家电 -2 → 器械 除外 P04'},{t:'减仓 进取科技 30%',k:'降风险快道',fill:'减仓 进取科技 30%'},{t:'卖出 *ST示例传媒 全部',k:'降风险快道',fill:'卖出 *ST示例传媒 全部'},{t:'再平衡 P02',k:'回到目标组合',fill:'再平衡 P02'}];
+  const verb=VERBS.find(x=>tv.startsWith(x));
+  if(verb){const c=parseCmd(tv);S.tpl=c;const next=c.slots.find(s=>!s[1]&&!/可选/.test(s[0]))||c.slots.find(s=>!s[1]);
+    const last=v.endsWith(' ')?'':tv.split(/\s+/).pop();
+    if(c.ok)out.push({t:'回车：生成预览',k:'',run:()=>{if(execCmd(tv))clearAsk()}});
+    if(next){candidates(next[0]).filter(x=>!last||v.endsWith(' ')||x.includes(last)).slice(0,8).forEach(x=>out.push({t:x,k:next[0],fill:(v.endsWith(' ')||!last?v.replace(/\s*$/,' '):v.slice(0,v.length-last.length))+x+' '}))}
+    return out;
+  }
+  VERBS.filter(x=>x.startsWith(tv)).forEach(x=>out.push({t:x+' …',k:'指令',fill:x+' '}));
+  if(tv.startsWith('谁持有')){const rest=tv.replace('谁持有','').trim();Object.entries(SEC).filter(([c,s])=>!rest||(s.n+s.py+c).includes(rest)).slice(0,8).forEach(([c,s])=>out.push({t:'谁持有 '+s.n,k:'查',run:()=>runQuery('谁持有 '+s.n)}));return out}
+  QUERIES.filter(q=>q[0].includes(tv)||tv.includes(q[0])).forEach(q=>out.push({t:q[0],k:q[1],run:()=>runQuery(q[0])}));
+  const om=objMatches(tv);out.push(...om.slice(0,8));
+  if(!out.length||(/[一-龥]{5,}/.test(tv)&&!om.length))out.push({t:'Tab：交给 ✦ 助理翻译成指令',k:S.ai.on&&!S.ai.down?'可选':'助理不可用',run:()=>toAssistant(tv)});
+  return out;
+}
+function drawSug(){
+  const v=$('#q').value;SUG=suggestions(v);const n=SUG.filter(x=>!x.h).length;sel=Math.min(sel,Math.max(0,n-1));
+  let i=-1;const nx=S.tpl&&(S.tpl.slots.find(s=>!s[1]&&!/可选/.test(s[0]))||S.tpl.slots.find(s=>!s[1]));
+  const tpl=S.tpl?`<div class="tpl"><b>${S.tpl.v}</b>${S.tpl.slots.map(s=>`<span class="slot ${s[1]?'on':s===nx?'next':''}">${esc(s[1]||s[0])}</span>`).join('')}</div>`:'';
+  $('#sug').innerHTML=tpl+SUG.map(s=>{if(s.h)return `<div class="h">${s.h}</div>`;i++;return `<button data-s="${i}" class="${i===sel?'sel':''}"><span>${esc(s.t)}</span><span class="kind">${esc(s.k||'')}</span></button>`}).join('');
+}
+function pickSug(i){const s=SUG.filter(x=>!x.h)[i];if(!s)return;if(s.fill!=null){$('#q').value=s.fill;$('#q').focus();sel=0;drawSug();return}if(s.run){clearAsk();s.run()}}
+function clearAsk(){$('#q').value='';$('#ask').classList.remove('open');$('#q').blur()}
+function runQuery(text){
+  clearAsk();text=text.trim();if(!text)return;
+  if(VERBS.some(v=>text.startsWith(v))){execCmd(text);return}
+  let m;
+  if((m=text.match(/谁持有\s*(.+)/))){const t=m[1].trim(),code=Object.keys(SEC).find(c=>matchSec(c,t)||SEC[c].n.includes(t.replace('*',''))||c===t);if(!code){toast('找不到证券');return}
+    const hs=holders(code),s=SEC[code];
+    S.result={title:`谁持有 ${s.n}`,sub:`${hs.length} 份委托 · ${wan(hs.reduce((x,h)=>x+h.w/100*h.a.aum,0))}`,bulk:hs.length?['全部卖出…',()=>previewSellAll(code,`卖出 ${s.n}（${hs.length} 份委托）`,s.st?'Mandate「禁投 ST」，禁止级':'经理判断',s.st?'st-'+code:null)]:null,
+      html:`<table><thead><tr><th>委托</th><th>C 端</th><th class="r">权重</th><th class="r">市值</th><th>状态</th></tr></thead><tbody>${hs.map(h=>`<tr class="click" data-open="acc:${h.a.id}" data-ctx="acc:${h.a.id}"><td class="nw">${h.a.n}</td><td class="nw"><span class="dot ${staleOf(h.a)?'bad':''}"></span> ${h.a.ag}</td><td class="r num">${h.w.toFixed(1)}%</td><td class="r num nw">${wan(h.w/100*h.a.aum)}</td><td><span class="pill ${statusOf(h.a)}">${statusOf(h.a)}</span></td></tr>`).join('')}</tbody></table>`};
+    S.view='result';S.drawer=['sec',code];render();return}
+  if(/接近|上限|越界/.test(text)){const rows=[];ACC.forEach(a=>metrics(a).forEach(r=>{if(r.state!=='ok')rows.push({a,r})}));rows.sort((x,y)=>(y.r.state==='breach')-(x.r.state==='breach')||y.r.u-x.r.u);
+    S.result={title:'接近或越过约束的委托',sub:`${rows.length} 条 · 接近 = 达到上限的 95%`,html:`<table><thead><tr><th>委托</th><th>规则</th><th>当前</th><th>限制</th><th>利用率</th><th>级别</th></tr></thead><tbody>${rows.map(({a,r})=>`<tr class="click" data-open="acc:${a.id}"><td class="nw">${a.n}</td><td>${r.t}</td><td class="num">${esc(r.txt)}</td><td class="num nw">${r.limTxt}</td><td class="nw"><span class="bar ${r.state}"><i style="width:${Math.min(100,r.u*100)}%"></i></span><span class="pill ${r.state==='breach'?'紧急':'关注'}">${r.state==='breach'?'越界':'接近'}</span></td><td>${r.lvl}</td></tr>`).join('')}</tbody></table>`};S.view='result';render();return}
+  if(/执行|不到位/.test(text)){const rows=ACC.flatMap(a=>execIssues(a).map(x=>({a,x}))).sort((p,q)=>LV[p.x.lv]-LV[q.x.lv]);
+    S.result={title:'做得不到位的委托',sub:`${rows.length} 条 · 连接、委托、调仓、偏离、质量`,html:`<table><thead><tr><th>委托</th><th>C 端</th><th>问题</th><th>级别</th></tr></thead><tbody>${rows.map(({a,x})=>`<tr class="click" data-open="acc:${a.id}"><td class="nw">${a.n}</td><td class="nw"><span class="dot ${staleOf(a)?'bad':''}"></span> ${a.ag}</td><td>${esc(x.t)}</td><td><span class="pill ${x.lv}">${x.lv}</span></td></tr>`).join('')}</tbody></table>`};S.view='result';render();return}
+  if(/报告/.test(text)){S.result={title:'11 月客户报告',sub:'8 份',html:`<table><thead><tr><th>委托</th><th>客户</th><th>状态</th></tr></thead><tbody>${ACC.map(a=>`<tr class="click" data-open="report:${a.id}"><td class="nw">${a.n}</td><td>${esc(a.cl)}</td><td>${S.submitted.has(a.id)?'<span class="pill ok">已提交合规</span>':'<span class="pill 待审批">待写观点</span>'}</td></tr>`).join('')}</tbody></table>`};S.view='result';render();return}
+  const o=objMatches(text);if(o.length){o[0].run();return}
+  toast('没有匹配。指令请用模板，或按 Tab 交给助理');
+}
+
+/* ================= 助理（可关闭；不在关键路径上） ================= */
+function ctxObj(){if(!S.ai.ctx||!S.drawer)return null;const [k,id]=S.drawer;const lab={acc:()=>accBy(id).n,sec:()=>SEC[id].n,agent:()=>id,client:()=>id,report:()=>accBy(id).n+' 报告',strat:()=>STRAT[id].n,reb:()=>id}[k];return lab?{k,id,lab:lab()}:null}
+function drawAsst(){
+  const a=$('#asst');if(!S.ai.open||!S.ai.on){a.hidden=true;return}a.hidden=false;const c=ctxObj();
+  const sugs=!c?['把一句话翻译成指令','你能做什么？']:c.k==='acc'?['为什么比模型差这么多？','执行为什么不到位？']:c.k==='agent'?['断线可能是什么原因？']:c.k==='report'?['起草经理观点']:c.k==='client'?['从通话纪要提取目标变化']:['你能做什么？'];
+  a.innerHTML=`<div class="ah2"><b>✦ 助理</b>${c?`<span class="ctxchip">当前：${esc(c.lab)}<button data-noctx aria-label="去掉上下文">✕</button></span>`:'<span class="muted small">无上下文</span>'}
+    <span class="muted small" style="margin-left:auto">${S.ai.down?'<span class="dot bad"></span> 不可用':'<span class="dot"></span> ah-reason'}</span><button class="btn sm" data-aiclose aria-label="收起">—</button></div>
+    <div class="abody" id="abody">${S.ai.down?'<div class="down-note">助理暂时不可用：主模型和备用模型都超时。系统其他功能照常：输入框、待办、诊断、预览、下单都不受影响。</div>':''}
+      ${S.ai.chat.length?'':`<div class="msg sys">助理可以解释、起草、抽取、审查，或者把一句话翻译成指令。<br>它只能查询（用你的权限）和填写草稿，不能保存、提交、下单，也不能处理预警。</div>`}
+      ${S.ai.chat.map(m=>`<div class="msg ${m.r}">${m.h}</div>`).join('')}</div>
+    <div class="afoot"><div class="sugs">${sugs.map(s=>`<button class="chip" data-ask="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <form id="aform"><input id="ain" placeholder="${S.ai.down?'暂时不可用':'问助理…'}" ${S.ai.down?'disabled':''} autocomplete="off"><button class="btn ai" ${S.ai.down?'disabled':''}>发送</button></form>
+      <div class="acts-row small muted"><span>管理员（演示）：</span><button class="btn sm" data-aidown>${S.ai.down?'恢复模型':'模拟模型不可用'}</button><button class="btn sm" data-aioff>关闭助理</button></div></div>`;
+  const b=$('#abody');b.scrollTop=b.scrollHeight;
+}
+const N=(v,src)=>`<span class="srcnum" title="来源：${esc(src)}">${v}</span>`;
+function aiSay(q){
+  if(!S.ai.on){toast('助理已被管理员关闭；所有功能照常');return}
+  S.ai.open=true;S.ai.chat.push({r:'me',h:esc(q)});
+  if(S.ai.down){S.ai.chat.push({r:'sys',h:'助理暂时不可用。请用输入框的指令模板，或者直接在页面上操作。'});drawAsst();return}
+  S.ai.chat.push({r:'sys',h:'正在查询…'});drawAsst();
+  setTimeout(()=>{S.ai.chat.pop();S.ai.chat.push({r:'ai',h:answer(q)+`<div class="run">run-1127-${S.ai.run++} · 已记录，可回放</div>`});drawAsst()},700);
+}
+function answer(q){
+  const c=ctxObj();
+  if(/翻译|指令/.test(q)&&!S.pendingFree)return '<p>把你的想法用一句话告诉我，比如「均衡成长里家电降 2 个点，加到器械，P04 除外」。我会翻译成指令模板，由你确认后再生成预览。</p>';
+  if(S.pendingFree||/降.*点|减仓|加到|卖掉/.test(q)){const t=S.pendingFree||q;S.pendingFree=null;const cmd=translate(t);
+    if(!cmd)return '<p>这句话我没法可靠地翻译成指令。请在输入框里直接用模板，比如 <span class="cmdline">调仓 均衡成长 家电 -2 → 器械</span>。</p>';
+    return `<p>翻译成指令：</p><p><span class="cmdline">${esc(cmd)}</span></p><p class="muted small">请核对每一项。确认后进入和手工输入相同的预览、检查和审批。</p><button class="btn primary sm" data-usecmd="${esc(cmd)}">用这个指令生成预览</button>`}
+  if(/能做什么/.test(q))return '<p>能做：解释数字的来历、起草报告和沟通文字、从纪要和合同里抽取变化、审查用语、把一句话翻译成指令。</p><p>不能做：保存、提交、批准、下单、发送，也不能产生或关闭预警。数字都由引擎给出。</p>';
+  if(c?.k==='acc'&&/为什么|差/.test(q)){const a=accBy(c.id);if(!a.wf)return '<p>这是定制委托，没有对照模型。可以问我它和业绩基准的差异。</p>';
+    const src=`归因引擎 · ${a.id} · 今年以来 · 11-27`;const neg=a.wf.slice(1).filter(x=>x[1]<0).sort((x,y)=>x[1]-y[1]);
+    return `<p>今年模型 ${N(pct(a.wf[0][1]),src)}，这份委托 ${N(pct(a.ytd),src)}。差异主要来自 ${neg.slice(0,2).map(x=>`${x[0]} ${N(pct(x[1]),src)}`).join('、')}。</p>
+    <p>${a.id==='P04'?`约束损耗来自「禁投医药」：模型里器械和医疗服务今年贡献 ${N('+2.1%',src)}，这部分权重按 Mandate 分到了其他行业。`:a.id==='P05'?'跟踪偏离主要是 10 月加仓芯源科技比模型早了两周；执行损耗来自 11-24 两笔开盘大单。':'跟踪偏离来自 9 月追加资金后分批建仓。'} <span class="nosrc" title="这个数字不在本次工具调用的结果里">医药板块今年上涨约 18%</span></p>
+    <p class="small" style="color:var(--urgent)">⚠ 有 1 处数字找不到来源，已标红；含无来源数字的段落不能插入报告。</p>
+    <button class="btn sm" data-toast="已把第一段作为草稿填入 11 月报告的观点栏（无来源段落已排除）">插入报告（只插有来源的段落）</button>`}
+  if(c?.k==='acc'&&/执行/.test(q)){const a=accBy(c.id);const xi=execIssues(a);return `<p>按执行规则，这份委托现在有：${xi.length?xi.map(x=>`${esc(x.t)}（${x.lv}）`).join('；'):'没有问题'}。</p><p class="muted small">这些来自规则引擎，我只是转述；处理请用待办里的按钮。</p>`}
+  if(c?.k==='agent'&&/断线|原因/.test(q))return `<p>只有 ${c.id} 断线，TRD-01、TRD-02 和行情都正常，所以更可能是交易机 C 本身的问题：C 端程序退出、通达信无响应，或者那台机器的网络中断。</p><p>它下面有委托状态未知，建议先在通达信里手工查看。</p><p class="muted small">以上是推测，诊断以待办里的规则诊断为准。</p>`;
+  if(c?.k==='report'||/观点/.test(q)){const id=c?.k==='report'?c.id:'P04';S.opinion[id]='下个月我们会保持当前配置，在控制回撤的前提下确保收益稳定。医药约束是您的要求，我们会继续遵守。';if(S.drawer?.[0]==='report')render();
+    return '<p>已把草稿填入「经理观点」（没有保存）。请修改后再提交；提交前的用语检查由规则完成。</p>'}
+  if(/纪要|提取/.test(q))return `<p>示例纪要：「……明年 6 月孩子出国，要用 200 万左右；另外不想碰房地产……」</p><p>抽取结果（修改前 → 修改后）：</p><p>用钱计划：无 → ${N('2027-06 · 200 万','纪要原文第 3 句')}<br>新增限制：无 → 不投房地产（纪要原文第 4 句）</p><button class="btn sm" data-toast="已作为约定变更草稿保存，等待经理审批">逐项接受，生成约定变更草稿</button>`;
+  return '<p>我可以解释当前对象的数字、起草文字、抽取变化，或者翻译指令。可以试试下面的建议。</p>';
+}
+function translate(t){
+  let m=t.match(/(红利低波|均衡成长|进取科技|P\d{2})\S*?里?(.{1,6}?)(降|加)\s*(\d+(?:\.\d+)?)\s*个?点[，,\s]*(?:加到|换成)?(.{0,6}?)(?:[，,\s]+(.+?)除外)?[。]?$/);
+  if(m){const ex=(m[6]||'').match(/P\d{2}/g);return `调仓 ${m[1]} ${m[2].trim()} ${m[3]==='降'?'-':'+'}${m[4]}${m[5]?` → ${m[5].trim()}`:''}${ex?` 除外 ${ex.join(' ')}`:''}`}
+  m=t.match(/(全部)?(红利低波|均衡成长|进取科技)?.*?减仓\s*(三成|两成|一成|一半|(\d+)\s*%)/);
+  if(m){const p={三成:30,两成:20,一成:10,一半:50}[m[3]]??m[4];return `减仓 ${m[2]||'全部'} ${p}%`}
+  if(/卖掉|卖出|清掉/.test(t)){const c=Object.keys(SEC).find(k=>t.includes(SEC[k].n.replace('*','')));if(c)return `卖出 ${SEC[c].n} 全部`}
+  return null;
+}
+function toAssistant(text){if(!S.ai.on){toast('助理已关闭：请用指令模板');return}if(S.ai.down){toast('助理暂时不可用：请用指令模板');return}clearAsk();S.pendingFree=text;aiSay(text)}
+
+/* ================= 主渲染与事件 ================= */
+function render(){
+  $('#main').innerHTML=S.view==='result'&&S.result?renderResult():renderHome();
+  const d=$('#drawer');if(S.drawer){d.innerHTML=drawerHTML();d.hidden=false;$('#shell').classList.add('with-drawer')}else{d.hidden=true;$('#shell').classList.remove('with-drawer')}
+  $('#asstBtn').hidden=!S.ai.on;$('#asstBtn').textContent=S.ai.down?'✦ 助理（不可用）':'✦ 助理';
+  drawAsst();tickDom();
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-open],a,tr');if(!t)return;$('#menu').hidden=true;const ds=t.dataset;
+  if(t.closest('#sug')&&ds.s!=null){e.preventDefault();pickSug(+ds.s);return}
+  if(ds.open){e.preventDefault();const [k,...r]=ds.open.split(':');openObj(k,r.join(':'));return}
+  if(ds.close!=null){S.drawer=null;render();return}
+  if(ds.home!=null){S.view='home';render();return}
+  if(ds.filter){S.filter=ds.filter;render();return}
+  if(ds.diag){S.diag.has(ds.diag)?S.diag.delete(ds.diag):S.diag.add(ds.diag);render();return}
+  if(ds.claim){S.claimed[ds.claim]=S.role+'（我）';toast('已认领，升级计时停止');render();return}
+  if(ds.act){alerts().find(x=>x.id===ds.act)?.act[1]();return}
+  if(ds.bulk!=null){S.result.bulk[1]();return}
+  if(ds.fill!=null){const q=$('#q');q.value=ds.fill;q.focus();$('#ask').classList.add('open');sel=0;drawSug();return}
+  if(ds.cash){previewCash(ds.cash);return}
+  if(ds.rebal){previewRebalanceTo(ds.rebal);return}
+  if(ds.sellall){const s=SEC[ds.sellall];previewSellAll(ds.sellall,`卖出 ${s.n}（全部持有委托）`,s.st?'Mandate「禁投 ST」，禁止级':'经理判断',s.st?'st-'+ds.sellall:null);return}
+  if(ds.recover){const id=ds.recover,g=AGENTS[id];g.on=true;g.lat=0.15;const q=S.queue[id]||[];
+    ACC.filter(a=>a.ag===id).forEach(a=>{a.ex.orders.forEach(o=>{if(o.st==='状态未知'){o.filled=2100;o.st='部分成交';o.reason='补报：断线期间成交 900 股'}});log(a,`${id} 恢复：补报持仓和委托`)});
+    (g.log??=[]).unshift([hms(S.now),`恢复连接；补报 ${ACC.filter(a=>a.ag===id).length} 个账户；美居电器断线期间成交 900 股，已入账${q.length?`；暂存 ${q.length} 笔订单待下发`:''}`,1]);
+    S.extra.unshift({id:'rec-'+id,cat:'连接',lv:q.length?'需处理':'知会',ph:['盘前','盘中','盘后','月末'],roles:['交易员','经理'],objs:[['agent',id]],title:`${id} 已恢复${q.length?`，${q.length} 笔暂存订单待下发`:''}`,why:`补报完成：美居电器 卖出 断线期间成交 900 股（累计 2,100/3,000），已入账；持仓与断线前对比一致。断线预警已核验关闭。`,
+      act:q.length?['下发暂存订单…',()=>{const x=q.splice(0);S.closed.add('rec-'+id);openSheet({title:'下发暂存订单',kind:'中性',reason:'C 端恢复后重新检查，按原决策下发。',rows:x.map(y=>({a:y.r.a,orders:y.r.orders,checks:checksFor(y.r.a,y.r.orders,[{ok:true,t:'已按最新行情重新检查'}])})),route:'原决策已经批准；交易员在通达信确认。',verify:()=>'暂存订单已执行',onDone:()=>{x.forEach(y=>S.handled['cash-'+y.r.a.id]=1)}})}]:['查看 C 端',()=>openObj('agent',id)]});
+    toast(`${id} 已恢复，断线预警自动核验关闭`);render();return}
+  if(ds.toast){toast(ds.toast);return}
+  if(ds.fix){S.opinion[ds.fix]=S.opinion[ds.fix].replace(/确保收益稳定/,'力争在您可承受的波动内达成目标').replace(/确保|保本|稳赚|保证收益/g,'力争');render();toast('已采用建议');return}
+  if(ds.submit){S.submitted.add(ds.submit);toast('已提交合规审批');render();return}
+  if(ds.ask!=null){aiSay(ds.ask);return}
+  if(ds.usecmd){if(execCmd(ds.usecmd)&&SH){SH.fromAI=true;drawSheet()}return}
+  if(ds.noctx!=null){S.ai.ctx=false;drawAsst();return}
+  if(ds.aiclose!=null){S.ai.open=false;drawAsst();return}
+  if(ds.aidown!=null){S.ai.down=!S.ai.down;render();toast(S.ai.down?'模拟：模型不可用。其他功能照常':'模型已恢复');return}
+  if(ds.aioff!=null){S.ai.on=false;S.ai.open=false;render();toast('助理已关闭；所有功能照常');return}
+  if(ds.cancel!=null){closeSheet();return}
+  if(ds.confirm!=null){SH.reason=$('#reason').value;if(SH.notTrade){startExec();return}SH.stage='code';drawSheet();setTimeout(()=>$('#code')?.focus(),30);return}
+  if(ds.back!=null){SH.stage='preview';drawSheet();return}
+  if(ds.verify!=null){if(!/^\d{6}$/.test($('#code').value)){toast('请输入 6 位数字验证码');return}startExec();return}
+  if(ds.tdx!=null){tdxConfirm();return}
+});
+$('#asstBtn').addEventListener('click',()=>{S.ai.open=!S.ai.open;S.ai.ctx=true;drawAsst()});
+document.addEventListener('submit',e=>{if(e.target.id==='aform'){e.preventDefault();const v=$('#ain').value.trim();if(v)aiSay(v)}});
+document.addEventListener('input',e=>{if(e.target.id==='op'){S.opinion[e.target.dataset.rep]=e.target.value;clearTimeout(S.opT);S.opT=setTimeout(()=>{const pos=e.target.selectionStart;render();const o=$('#op');if(o){o.focus();o.setSelectionRange(pos,pos)}},600)}});
+document.addEventListener('change',e=>{
+  const ds=e.target.dataset;
+  if(ds.on!=null){SH.rows[+ds.on].on=e.target.checked;drawSheet()}
+  if(ds.q){const [i,j]=ds.q.split(':').map(Number);SH.rows[i].orders[j].qty=r100(+e.target.value||0);SH.rows[i].checks=checksFor(SH.rows[i].a,SH.rows[i].orders,[{ok:true,t:'已按修改重新检查'}]);drawSheet()}
+  if(e.target.id==='role'){S.role=e.target.value;S.kb=0;S.view='home';render()}
+  if(e.target.id==='phase'){S.phase=e.target.value;S.base=S.now=toS(PH[S.phase]);S.kb=0;S.view='home';render()}
+});
+$('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')closeSheet()});
+const q=$('#q');
+q.addEventListener('focus',()=>{$('#ask').classList.add('open');sel=0;drawSug()});
+q.addEventListener('input',()=>{$('#ask').classList.add('open');sel=0;drawSug()});
+q.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==q)$('#ask').classList.remove('open')},180));
+q.addEventListener('keydown',e=>{
+  const n=SUG.filter(x=>!x.h).length;
+  if(e.key==='ArrowDown'){sel=Math.min(sel+1,n-1);drawSug();e.preventDefault()}
+  else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);drawSug();e.preventDefault()}
+  else if(e.key==='Tab'&&q.value.trim()&&!VERBS.some(v=>q.value.trim().startsWith(v))){e.preventDefault();toAssistant(q.value.trim())}
+  else if(e.key==='Enter'){e.preventDefault();const v=q.value.trim();
+    if(VERBS.some(x=>v.startsWith(x))&&parseCmd(v)?.ok&&sel===0){if(execCmd(v))clearAsk();return}
+    if(!n&&v){runQuery(v);return}
+    pickSug(sel)}
+  else if(e.key==='Escape')q.blur();
+});
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();q.focus();return}
+  const ae=document.activeElement;if(ae&&(/INPUT|TEXTAREA|SELECT/.test(ae.tagName)||ae.isContentEditable))return;
+  if(e.key==='/'){e.preventDefault();q.focus();return}
+  if(e.key==='Escape'){if(!$('#scrim').hidden){closeSheet();return}if(!$('#menu').hidden){$('#menu').hidden=true;return}if(S.drawer){S.drawer=null;render()}return}
+  if(!$('#scrim').hidden||S.view!=='home')return;
+  const list=myAlerts();
+  if(e.key==='j'||e.key==='ArrowDown'){S.kb=Math.min(S.kb+1,list.length-1);render();e.preventDefault()}
+  if(e.key==='k'||e.key==='ArrowUp'){S.kb=Math.max(S.kb-1,0);render();e.preventDefault()}
+  if(e.key==='Enter'&&list[S.kb])list[S.kb].act[1]();
+});
+document.addEventListener('contextmenu',e=>{
+  const t=e.target.closest('[data-ctx]');if(!t)return;e.preventDefault();
+  const [k,id]=t.dataset.ctx.split(':'),m=$('#menu');let items;
+  if(k==='sec'){const s=SEC[id];items=[['打开证券页',()=>openObj('sec',id)],['谁持有',()=>runQuery('谁持有 '+s.n)],['全部持有委托卖出…',()=>previewSellAll(id,`卖出 ${s.n}（全部持有委托）`,s.st?'Mandate「禁投 ST」，禁止级':'经理判断',s.st?'st-'+id:null)]]}
+  else{const a=accBy(id);items=[['打开委托页',()=>openObj('acc',id)],['打开所在 C 端',()=>openObj('agent',a.ag)],...(a.st?[['再平衡到目标…',()=>previewRebalanceTo(id)]]:[]),['报告',()=>openObj('report',id)],...(S.ai.on?[['✦ 问助理：为什么比模型差',()=>{S.drawer=['acc',id];render();aiSay('为什么比模型差这么多？')}]]:[])]}
+  m.innerHTML=items.map((it,i)=>`<button data-m="${i}">${esc(it[0])}</button>`).join('');m.hidden=false;
+  m.style.left=Math.min(e.clientX,innerWidth-210)+'px';m.style.top=Math.min(e.clientY,innerHeight-items.length*36-12)+'px';
+  m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b)return;m.hidden=true;items[+b.dataset.m][1]()};
+});
+render();
+</script>
